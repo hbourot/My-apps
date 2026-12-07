@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slab Estimator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, practical shop tool for a stone fabricator – West Point Stones
+   IDEA: the fabricator's cutting table – slabs drawn to scale with pieces laid out
+   PICTURE: live cutting form (SVG slabs) and the running total
+   COLOUR and TYPE: West Point sky blue + charcoal on near-white; Inter
+   LAYOUT: top bar, 5-step wizard, cards; stacks on phones */
+:root{color-scheme:light;--bg:#F7F7F7;--card:#fff;--ink:#2B2B2B;--mut:#5E5E5E;--line:#E3E3E3;--line2:#CCCCCC;--blue:#2C7A9E;--blue2:#225F7B;--tint:#E4F1F7;--warn:#FCEBD9;--warnI:#6B3305;--ok:#E7F4EA;--okI:#205C2E;--bad:#B42318}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--blue)}a:hover{color:var(--blue2)}
+h1,h2,h3{margin:0;letter-spacing:-.01em}
+h1{font-size:28px;color:var(--blue);font-weight:800}
+h2{font-size:18px;font-weight:700}
+h3{font-size:15px;font-weight:700}
+.top{background:#fff;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px max(3vw,16px);min-height:64px;position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px}
+.brand img{height:36px;max-width:120px;object-fit:contain}
+.mark{width:34px;height:34px;border-radius:7px;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px}
+.nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.nav a{color:var(--ink);text-decoration:none;padding:10px 14px;border-radius:8px;font-weight:500}
+.nav a:hover{background:#EFEFEF}.nav a.on{background:var(--tint);color:var(--blue2);font-weight:600}
+main{max-width:1240px;margin:0 auto;padding:28px max(3vw,16px) 80px;display:flex;flex-direction:column;gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.sp{flex:1}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+label.f{display:block;font-size:13px;font-weight:600;color:#3D3D3D}
+label.f>input,label.f>select,label.f>textarea{margin-top:5px}
+input,select,textarea{width:100%;height:44px;border:1px solid var(--line2);border-radius:8px;padding:0 11px;font:16px Inter,sans-serif;color:var(--ink);background:#fff}
+textarea{height:auto;min-height:90px;padding:10px 11px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--blue);flex:none}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;font:600 14px Inter,sans-serif;cursor:pointer;border:1px solid var(--line2);background:#fff;color:var(--ink);text-decoration:none;white-space:nowrap}
+.btn:hover{background:#EFEFEF}
+.btn.p{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.16)}.btn.p:hover{background:var(--blue2)}
+.btn.big{min-height:52px;font-size:16px;padding:0 26px}
+.btn.sm{min-height:36px;padding:0 14px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.icon{width:44px;height:44px;border:0;background:transparent;border-radius:8px;cursor:pointer;color:var(--mut);display:grid;place-items:center}
+.icon:hover{background:#EFEFEF;color:var(--bad)}
+.hint{font-size:13px;color:var(--mut);margin:4px 0 0}
+.note{border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.5}
+.note.i{background:var(--tint);color:var(--blue2)}.note.w{background:var(--warn);color:var(--warnI)}.note.ok{background:var(--ok);color:var(--okI)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;background:#EFEFEF;color:#3D3D3D;white-space:nowrap}
+.tag.b{background:var(--tint);color:var(--blue2)}.tag.w{background:var(--warn);color:var(--warnI)}.tag.ok{background:var(--ok);color:var(--okI)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;letter-spacing:.03em;text-transform:uppercase;color:var(--mut);font-weight:600;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid #EFEFEF;vertical-align:middle}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.steps{background:#fff;border-bottom:1px solid var(--line)}
+.steps>div{max-width:1240px;margin:0 auto;padding:8px max(3vw,16px);display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center}
+.st{display:flex;align-items:center;gap:9px;border:0;background:none;color:var(--mut);font:600 14px Inter,sans-serif;padding:8px 2px;cursor:pointer;min-height:44px}
+.st b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;border:2px solid var(--line2);background:#fff}
+.st.on{color:var(--blue)}.st.on b{background:var(--blue);border-color:var(--blue);color:#fff}
+.st.done b{background:var(--tint);border-color:var(--blue);color:var(--blue)}
+.kpi{font-size:26px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+.kl{font-size:13px;color:var(--mut);font-weight:600}
+.drop{border:2px dashed var(--line2);border-radius:12px;background:#fff;padding:22px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;cursor:pointer}
+.drop.over{border-color:var(--blue);background:var(--tint)}
+.viewer{position:relative;overflow:auto;max-height:min(620px,60vh);background:#EDEBE6;border-radius:10px;border:1px solid var(--line)}
+.viewer canvas{display:block;cursor:crosshair}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.tool{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line2);background:#fff;font:600 14px Inter,sans-serif;cursor:pointer;color:var(--ink)}
+.tool.on{background:var(--tint);border-color:var(--blue);color:var(--blue2)}
+.slabs{display:flex;flex-wrap:wrap;gap:22px}
+.slab svg{display:block;max-width:100%;height:auto}
+.cap{font-size:13px;font-weight:600;color:var(--mut);margin-bottom:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ln{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;padding:12px 0;border-bottom:1px solid #EFEFEF}
+.ln small{width:100%;color:var(--mut);font-size:13px}
+.total{display:flex;justify-content:space-between;align-items:baseline;padding-top:16px}
+.total b{font-size:34px;color:var(--blue);font-variant-numeric:tabular-nums}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:grid;place-items:center;z-index:50;padding:16px}
+.modal>div{background:#fff;border-radius:14px;padding:22px;width:min(520px,100%);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:14px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:10px;font-size:14px;z-index:60;max-width:90vw}
+.empty{text-align:center;padding:40px 16px;color:var(--mut)}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.pieces td input,.pieces td select{height:40px}
+.logoBox{width:120px;height:64px;border:1.5px dashed #9A9A9A;border-radius:8px;display:grid;place-items:center;color:var(--mut);font-size:12px;font-weight:600;text-align:center;overflow:hidden;background:#fff}
+.logoBox img{max-width:100%;max-height:100%;object-fit:contain}
+.hide{display:none!important}
+@media(max-width:700px){h1{font-size:24px}.top{position:static}.steps .st span{display:none}.pieces thead{display:none}.pieces tr{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}.pieces td{border:0;padding:2px}.pieces td.full{grid-column:1/-1}}
+@media(prefers-reduced-motion:no-preference){.btn,.tool,.st b{transition:background .15s,border-color .15s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand" id="brand"><span class="mark">WP</span><span>Slab Estimator</span></div>
+  <nav class="nav" aria-label="Main">
+    <a href="#estimates" data-v="estimates">Estimates</a>
+    <a href="#remnants" data-v="remnants">Remnants</a>
+    <a href="#setup" data-v="setup">Settings</a>
+  </nav>
+</header>
+<div id="banner"></div>
+<div id="stepbar"></div>
+<main id="app"><div class="empty">Loading your estimates…</div></main>
+<div id="modal"></div>
+<script>
+/* ===== Slab Estimator – calculation core (no AI; deterministic) ===== */
+const L = {};
+
+/* ---- numbers & inches ---- */
+const FR = { '¼': .25, '½': .5, '¾': .75, '⅛': .125, '⅜': .375, '⅝': .625, '⅞': .875, '⅓': 1 / 3, '⅔': 2 / 3 };
+L.parseIn = function (v) {
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  let s = String(v || '').trim().replace(/["”″]|in(ches)?$/gi, '').trim();
+  if (!s) return 0;
+  let extra = 0;
+  s = s.replace(/[¼½¾⅛⅜⅝⅞⅓⅔]/g, m => { extra += FR[m]; return ' '; }).trim();
+  const ft = s.match(/^(\d+(?:\.\d+)?)\s*['’]\s*-?\s*(.*)$/);
+  if (ft) return parseFloat(ft[1]) * 12 + L.parseIn(ft[2]) + extra;
+  const m = s.match(/^(\d+(?:\.\d+)?)?(?:[\s-]+)?(?:(\d+)\s*\/\s*(\d+))?$/);
+  if (m && (m[1] || m[2])) {
+    let n = m[1] ? parseFloat(m[1]) : 0;
+    if (m[2] && +m[3]) n += (+m[2]) / (+m[3]);
+    return n + extra;
+  }
+  const f = parseFloat(s.replace(',', '.'));
+  return (isFinite(f) ? f : 0) + extra;
+};
+L.r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+L.money = n => '$' + (Math.round(n * 100) / 100).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+L.fmtIn = n => { n = Math.round(n * 100) / 100; return String(n); };
+
+/* shaped pieces: L, U, angled island -> exact area + rectangles for cutting */
+L.SHAPES = { rect: 'Rectangle', L: 'L-shape', U: 'U-shape', angled: 'Angled island' };
+L.shapeInfo = p => {
+  const s = p && p.shape; if (!s || !s.type || s.type === 'rect') return null;
+  const d = k => L.parseIn(s[k]); let parts, len, wid, text;
+  if (s.type === 'L') {
+    const A = d('A'), B = d('B'), D1 = d('D1'), D2 = d('D2');
+    parts = [{ l: A, w: D1, tag: 'a' }, { l: Math.max(0, B - D1), w: D2, tag: 'b' }]; len = A; wid = B;
+    text = 'L ' + L.fmtIn(A) + ' × ' + L.fmtIn(B) + ', depth ' + L.fmtIn(D1) + '/' + L.fmtIn(D2);
+  } else if (s.type === 'U') {
+    const A = d('A'), B = d('B'), C = d('C'), D = d('D');
+    parts = [{ l: B, w: D, tag: 'a' }, { l: Math.max(0, A - D), w: D, tag: 'b' }, { l: Math.max(0, C - D), w: D, tag: 'c' }]; len = B; wid = Math.max(A, C);
+    text = 'U ' + L.fmtIn(A) + ' / ' + L.fmtIn(B) + ' / ' + L.fmtIn(C) + ', depth ' + L.fmtIn(D);
+  } else if (s.type === 'angled') {
+    const A = d('A'), B = d('B'), c = Math.min(d('c'), A / 2, B / 2);
+    parts = [{ l: A, w: B, tag: '', cut: c }]; len = A; wid = B;
+    text = 'Island ' + L.fmtIn(A) + ' × ' + L.fmtIn(B) + ', ' + L.fmtIn(c) + ' corners';
+    return { parts, len, wid, text, area: (A * B - 2 * c * c) / 144 };
+  } else return null;
+  parts = parts.filter(q => q.l > 0 && q.w > 0);
+  return { parts, len, wid, text, area: parts.reduce((a, q) => a + q.l * q.w, 0) / 144 };
+};
+L.pieceDims = p => { const si = L.shapeInfo(p); return si ? si.text : L.fmtIn(L.parseIn(p.len)) + ' × ' + L.fmtIn(L.parseIn(p.wid)); };
+L.pieceSqft = p => {
+  const si = L.shapeInfo(p); if (si) return si.area;
+  if (p.area != null && p.area !== '' && isFinite(+p.area) && +p.area > 0) return +p.area;
+  return L.parseIn(p.len) * L.parseIn(p.wid) / 144;
+};
+L.isExtraEdge = p => p.edge && p.edge !== 'Eased';
+L.KITCHEN = /kitchen|island|range|fridge|refrig|pantry|peninsula|bar|coffee|cooktop|sink wall/i;
+L.zoneOf = p => (p.zone && String(p.zone).trim()) || (L.KITCHEN.test(p.name || '') ? 'Kitchen' : (p.name || 'Area'));
+
+/* ---- geometry ---- */
+L.polyArea = pts => { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
+/* minimum-area bounding rectangle (edge-aligned) -> {len, wid} */
+L.orientedBox = pts => {
+  if (pts.length < 2) return { len: 0, wid: 0 };
+  let best = null;
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], q = pts[(i + 1) % n];
+    const ang = Math.atan2(q[1] - p[1], q[0] - p[0]);
+    const c = Math.cos(-ang), s = Math.sin(-ang);
+    let x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18;
+    for (const r of pts) { const x = r[0] * c - r[1] * s, y = r[0] * s + r[1] * c; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const w = x1 - x0, h = y1 - y0;
+    if (!best || w * h < best.a - 1e-9) best = { a: w * h, len: Math.max(w, h), wid: Math.min(w, h) };
+  }
+  return { len: best.len, wid: best.wid };
+};
+
+/* ---- MaxRects bin packing ---- */
+function MaxRects(W, H) { this.W = W; this.H = H; this.free = [{ x: 0, y: 0, w: W, h: H }]; this.used = []; }
+MaxRects.prototype.score = function (w, h, rule) {
+  let best = null;
+  for (const f of this.free) {
+    if (w <= f.w + 1e-6 && h <= f.h + 1e-6) {
+      let s1, s2;
+      const lw = f.w - w, lh = f.h - h;
+      if (rule === 'BSSF') { s1 = Math.min(lw, lh); s2 = Math.max(lw, lh); }
+      else if (rule === 'BLSF') { s1 = Math.max(lw, lh); s2 = Math.min(lw, lh); }
+      else if (rule === 'BAF') { s1 = f.w * f.h - w * h; s2 = Math.min(lw, lh); }
+      else { s1 = f.y + h; s2 = f.x; } /* BL */
+      if (!best || s1 < best.s1 - 1e-9 || (Math.abs(s1 - best.s1) < 1e-9 && s2 < best.s2)) best = { x: f.x, y: f.y, w, h, s1, s2 };
+    }
+  }
+  return best;
+};
+MaxRects.prototype.place = function (r) {
+  const out = [];
+  for (const f of this.free) {
+    if (r.x >= f.x + f.w - 1e-9 || r.x + r.w <= f.x + 1e-9 || r.y >= f.y + f.h - 1e-9 || r.y + r.h <= f.y + 1e-9) { out.push(f); continue; }
+    if (r.x > f.x + 1e-9) out.push({ x: f.x, y: f.y, w: r.x - f.x, h: f.h });
+    if (r.x + r.w < f.x + f.w - 1e-9) out.push({ x: r.x + r.w, y: f.y, w: f.x + f.w - r.x - r.w, h: f.h });
+    if (r.y > f.y + 1e-9) out.push({ x: f.x, y: f.y, w: f.w, h: r.y - f.y });
+    if (r.y + r.h < f.y + f.h - 1e-9) out.push({ x: f.x, y: r.y + r.h, w: f.w, h: f.y + f.h - r.y - r.h });
+  }
+  this.free = out.filter((a, i) => !out.some((b, j) => j !== i && a.x >= b.x - 1e-9 && a.y >= b.y - 1e-9 && a.x + a.w <= b.x + b.w + 1e-9 && a.y + a.h <= b.y + b.h + 1e-9 && (j < i || !(Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9 && Math.abs(a.w - b.w) < 1e-9 && Math.abs(a.h - b.h) < 1e-9))));
+  this.used.push(r);
+};
+L.MaxRects = MaxRects;
+
+function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+
+/* items: [{key,label,l,w,canRotate}] (inches, l along slab length/vein); bins of usable size UL x UW; kerf k.
+   Returns {bins:[{rects:[{x,y,w,h,item,rot}], free}], unplaced:[]} */
+function packOnce(items, UL, UW, k, rule) {
+  const bins = [], unplaced = [];
+  const W = UL + k, H = UW + k;
+  for (const it of items) {
+    const opts = [{ w: it.l + k, h: it.w + k, rot: false }];
+    if (it.canRotate && Math.abs(it.l - it.w) > 1e-6) opts.push({ w: it.w + k, h: it.l + k, rot: true });
+    let best = null;
+    for (let b = 0; b < bins.length; b++) for (const o of opts) {
+      const s = bins[b].mr.score(o.w, o.h, rule);
+      if (s && (!best || s.s1 < best.s.s1 - 1e-9 || (Math.abs(s.s1 - best.s.s1) < 1e-9 && s.s2 < best.s.s2))) best = { b, s, o };
+    }
+    if (!best) {
+      const mr = new MaxRects(W, H); let s = null, o = null;
+      for (const oo of opts) { const ss = mr.score(oo.w, oo.h, rule); if (ss && (!s || ss.s1 < s.s1)) { s = ss; o = oo; } }
+      if (!s) { unplaced.push(it); continue; }
+      bins.push({ mr, rects: [] }); best = { b: bins.length - 1, s, o };
+    }
+    const r = { x: best.s.x, y: best.s.y, w: best.o.w, h: best.o.h };
+    bins[best.b].mr.place(r);
+    bins[best.b].rects.push({ x: r.x, y: r.y, w: r.w - k, h: r.h - k, item: it, rot: best.o.rot });
+  }
+  return { bins: bins.map(b => ({ rects: b.rects, free: b.mr.free })), unplaced };
+}
+const usedArea = bin => bin.rects.reduce((a, r) => a + r.w * r.h, 0);
+function better(a, b) {
+  if (!b) return true;
+  if (a.unplaced.length !== b.unplaced.length) return a.unplaced.length < b.unplaced.length;
+  if (a.bins.length !== b.bins.length) return a.bins.length < b.bins.length;
+  const la = a.bins.length ? usedArea(a.bins[a.bins.length - 1]) : 0, lb = b.bins.length ? usedArea(b.bins[b.bins.length - 1]) : 0;
+  return la < lb - 1e-6;
+}
+/* try many orders x rules, return best packing */
+L.packBest = function (items, UL, UW, k, tries) {
+  tries = tries || 60;
+  const orders = [
+    (a, b) => b.l * b.w - a.l * a.w,
+    (a, b) => Math.max(b.l, b.w) - Math.max(a.l, a.w),
+    (a, b) => Math.min(b.l, b.w) - Math.min(a.l, a.w),
+    (a, b) => (b.l + b.w) - (a.l + a.w),
+    (a, b) => b.w - a.w || b.l - a.l,
+    (a, b) => b.l - a.l || b.w - a.w
+  ];
+  const rules = ['BSSF', 'BAF', 'BLSF', 'BL'];
+  let best = null, count = 0;
+  for (const o of orders) for (const r of rules) { const res = packOnce(items.slice().sort(o), UL, UW, k, r); count++; if (better(res, best)) best = res; }
+  const rnd = rng(12345 + items.length);
+  for (let t = 0; t < tries; t++) {
+    const arr = items.map(it => ({ it, key: it.l * it.w * (0.6 + 0.8 * rnd()) })).sort((a, b) => b.key - a.key).map(x => x.it);
+    const res = packOnce(arr, UL, UW, k, rules[t % 4]); count++;
+    if (better(res, best)) best = res;
+  }
+  best.tried = count;
+  return best;
+};
+
+/* split a piece longer than usable length into parts (seams cross the vein) */
+function splitPiece(p, UL, k, mode) {
+  if (p.l <= UL + 1e-6) return [p];
+  const n = Math.ceil(p.l / UL - 1e-9);
+  const parts = [];
+  if (mode === 'equal') {
+    const each = p.l / n;
+    for (let i = 0; i < n; i++) parts.push(Object.assign({}, p, { l: each, part: (i + 1) + '/' + n }));
+  } else {
+    let rest = p.l, i = 0;
+    while (rest > 1e-6) { const l = Math.min(UL, rest); parts.push(Object.assign({}, p, { l, part: (++i) + '/' + n })); rest -= l; }
+  }
+  return parts;
+}
+
+/* material: {name,type,veined,L,W,price}; pieces: [{id,name,zone,len,wid}]; cut:{kerf,margin}
+   remnants: [{id,code,L,W,rate,type}] candidates (same material) */
+L.nestMaterial = function (mat, pieces, cut, remnants) {
+  const k = +cut.kerf || 0;
+  const natural = (mat.type || 'natural') === 'natural';
+  const m = natural ? (+cut.margin || 0) : 0;
+  const UL = Math.max(0, L.parseIn(mat.L) - 2 * m), UW = Math.max(0, L.parseIn(mat.W) - 2 * m);
+  const res = { UL, UW, margin: m, kerf: k, slabs: [], remnantUse: [], warnings: [], tried: 0 };
+  if (!pieces.length) return res;
+  if (!UL || !UW) { res.warnings.push('Enter the slab size for ' + (mat.name || 'this material') + '.'); return res; }
+  const veined = !!mat.veined;
+  const zones = [...new Set(pieces.map(L.zoneOf))];
+  const base = [];
+  pieces.forEach(p => {
+    const si = L.shapeInfo(p);
+    const list = si ? si.parts.map(q => ({ l: q.l, w: q.w, cut: q.cut || 0, sub: si.parts.length > 1 ? q.tag : '' })) : [{ l: L.parseIn(p.len), w: L.parseIn(p.wid), sub: '' }];
+    list.forEach(q => {
+      let l = q.l, w = q.w;
+      if (w > l && !veined) { const t = l; l = w; w = t; }
+      if (l > 0 && w > 0) base.push({ key: p.id, label: (p.name || 'Piece') + (q.sub ? ' ' + q.sub.toUpperCase() : ''), zone: L.zoneOf(p), l, w, cut: q.cut || 0 });
+    });
+  });
+  /* orientation combos for veined material: one orientation per zone */
+  const combos = [];
+  if (veined && zones.length <= 6) { for (let c = 0; c < (1 << zones.length); c++) combos.push(c); } else combos.push(0);
+  let best = null, bestCfg = null;
+  for (const c of combos) {
+    for (const mode of ['max', 'equal']) {
+      const items = [];
+      let bad = false;
+      for (const p of base) {
+        const zi = zones.indexOf(p.zone);
+        const rotZone = veined && ((c >> zi) & 1);
+        let q = Object.assign({}, p, { canRotate: !veined });
+        if (rotZone) { if (p.l > UW + 1e-6) { bad = true; break; } q = Object.assign({}, p, { l: p.w, w: p.l, rotated: true, canRotate: false }); }
+        if (q.w > UW + 1e-6 && (!q.canRotate || q.l > UW + 1e-6)) {
+          if (q.canRotate && q.w <= UL) { q = Object.assign({}, q, { l: q.w, w: q.l }); } else { bad = true; break; }
+        }
+        for (const part of splitPiece(q, UL, k, mode)) items.push(part);
+      }
+      if (bad) continue;
+      const r = L.packBest(items, UL, UW, k, 40);
+      res.tried += r.tried;
+      if (better(r, best)) { best = r; bestCfg = { c, mode }; }
+    }
+    if (!veined) break;
+  }
+  if (!best) { res.warnings.push('A piece is wider than the usable slab of ' + (mat.name || 'this material') + '.'); return res; }
+  /* remnants: try to move whole bins' worth of pieces into remnants when cheaper */
+  let items = [];
+  best.bins.forEach(b => b.rects.forEach(r => items.push(Object.assign({}, r.item, r.rot ? { l: r.item.w, w: r.item.l, rot: true } : {}))));
+  const slabPrice = +mat.price || 0;
+  let current = best, currentCost = best.bins.length * slabPrice;
+  const remList = (remnants || []).slice().sort((a, b) => L.parseIn(a.L) * L.parseIn(a.W) - L.parseIn(b.L) * L.parseIn(b.W));
+  let pool = best.bins.flatMap(b => b.rects.map(r => r.item));
+  for (const rem of remList) {
+    if (!pool.length) break;
+    const rm = (rem.type || mat.type) === 'natural' ? m : 0;
+    const RL = L.parseIn(rem.L) - 2 * rm, RW = L.parseIn(rem.W) - 2 * rm;
+    if (RL <= 0 || RW <= 0) continue;
+    const mr = new MaxRects(RL + k, RW + k), placed = [], left = [];
+    for (const it of pool.slice().sort((a, b) => b.l * b.w - a.l * a.w)) {
+      const opts = [{ w: it.l + k, h: it.w + k, rot: false }];
+      if (it.canRotate) opts.push({ w: it.w + k, h: it.l + k, rot: true });
+      let s = null, o = null;
+      for (const oo of opts) { const ss = mr.score(oo.w, oo.h, 'BSSF'); if (ss && (!s || ss.s1 < s.s1)) { s = ss; o = oo; } }
+      if (s) { mr.place({ x: s.x, y: s.y, w: o.w, h: o.h }); placed.push({ x: s.x, y: s.y, w: o.w - k, h: o.h - k, item: it, rot: o.rot }); } else left.push(it);
+    }
+    if (!placed.length) continue;
+    const remSqft = placed.reduce((a, r) => a + r.w * r.h, 0) / 144;
+    const rate = +rem.rate || 0;
+    const rest = left.length ? L.packBest(left, UL, UW, k, 30) : { bins: [], unplaced: [] };
+    const cost = remSqft * rate + rest.bins.length * slabPrice;
+    if (rest.unplaced.length === 0 && (cost < currentCost - 0.005 || (rest.bins.length < current.bins.length && cost <= currentCost + 0.005))) {
+      res.remnantUse.push({ id: rem.id, code: rem.code, L: L.parseIn(rem.L), W: L.parseIn(rem.W), margin: rm, rate, sqft: remSqft, cost: remSqft * rate, rects: placed, free: mr.free });
+      current = rest; currentCost = cost; pool = left;
+    }
+  }
+  res.slabs = current.bins.map(b => ({ rects: b.rects, free: b.free }));
+  if (current.unplaced && current.unplaced.length) res.warnings.push(current.unplaced.length + ' piece(s) could not be placed.');
+  res.config = bestCfg;
+  const needSqft = base.reduce((a, p) => a + p.l * p.w, 0) / 144;
+  res.slabCount = res.slabs.length;
+  res.usage = res.slabCount ? (res.slabs.reduce((a, s) => a + usedArea(s), 0) / 144) / (res.slabCount * L.parseIn(mat.L) * L.parseIn(mat.W) / 144) : 0;
+  res.needSqft = needSqft;
+  res.seams = res.slabs.concat(res.remnantUse).reduce((a, s) => a + s.rects.filter(r => r.item.part).length, 0);
+  return res;
+};
+
+/* largest leftover rectangle of a slab (usable coords), minus kerf */
+L.largestLeftover = function (slab, k) {
+  let best = null;
+  for (const f of slab.free || []) { const w = f.w - k, h = f.h - k; if (w > 0 && h > 0 && (!best || w * h > best.w * best.h)) best = { x: f.x, y: f.y, w, h }; }
+  return best;
+};
+
+/* ---- full estimate calculation ---- */
+L.calc = function (est, settings, remnants) {
+  const cut = (settings && settings.cut) || { kerf: .75, margin: .5 };
+  const rates = est.rates || {};
+  const fabRate = +rates.fab || 0, edgeRate = +rates.edge || 0, gst = +rates.gst || 0;
+  const pieces = est.pieces || [];
+  const sqft = pieces.reduce((a, p) => a + L.pieceSqft(p), 0);
+  const edgeLf = pieces.filter(L.isExtraEdge).reduce((a, p) => a + (L.parseIn(p.edgeLf) || 0), 0);
+  const mats = (est.materials || []).map(mat => {
+    const ps = pieces.filter(p => p.matId === mat.id);
+    const norm = s => String(s || '').trim().toLowerCase();
+    const rems = (remnants || []).filter(r => (r.status === 'available' || (r.status === 'reserved' && r.reservedFor === est.id)) && norm(r.material) === norm(mat.name) && norm(mat.name));
+    const nest = cut.useRemnants === false ? L.nestMaterial(mat, ps, cut, []) : L.nestMaterial(mat, ps, cut, rems);
+    const auto = nest.slabCount;
+    const ov = mat.slabOverride === '' || mat.slabOverride == null ? null : Math.max(0, Math.round(+mat.slabOverride));
+    const charge = ov == null || isNaN(ov) ? auto : ov;
+    const remCost = nest.remnantUse.reduce((a, r) => a + r.cost, 0);
+    return { mat, pieces: ps, nest, autoSlabs: auto, chargeSlabs: charge, slabCost: charge * (+mat.price || 0), remCost, sqft: ps.reduce((a, p) => a + L.pieceSqft(p), 0) };
+  });
+  const unassigned = pieces.filter(p => !(est.materials || []).some(m => m.id === p.matId));
+  const fab = L.r2(sqft) * fabRate;
+  const slabCost = mats.reduce((a, m) => a + m.slabCost, 0);
+  const remCost = mats.reduce((a, m) => a + m.remCost, 0);
+  const edge = edgeLf * edgeRate;
+  const sub = fab + slabCost + remCost + edge;
+  const tax = sub * gst / 100;
+  return { sqft: L.r2(sqft), edgeLf, fab, slabCost, remCost, edge, sub, tax, total: sub + tax, mats, unassigned, fabRate, edgeRate, gst };
+};
+
+/* ---- DXF reader ---- */
+L.DXF_UNITS = { 1: 1, 2: 12, 4: 1 / 25.4, 5: 1 / 2.54, 6: 39.3700787 };
+L.parseDXF = function (text) {
+  const lines = text.split(/\r?\n/);
+  const pairs = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) pairs.push([parseInt(lines[i].trim(), 10), lines[i + 1].trim()]);
+  let insunits = null, i = 0, section = null;
+  const polys = [], segs = [];
+  while (i < pairs.length) {
+    const [c, v] = pairs[i];
+    if (c === 0 && v === 'SECTION') { section = pairs[i + 1] && pairs[i + 1][1]; i += 2; continue; }
+    if (c === 9 && v === '$INSUNITS') { const nx = pairs[i + 1]; if (nx && nx[0] === 70) insunits = parseInt(nx[1], 10); i += 2; continue; }
+    if (section === 'ENTITIES' || section === 'BLOCKS') {
+      if (c === 0 && v === 'LWPOLYLINE') {
+        let j = i + 1, layer = '', closed = false, pts = [], x = null;
+        while (j < pairs.length && pairs[j][0] !== 0) {
+          const [cc, vv] = pairs[j];
+          if (cc === 8) layer = vv; else if (cc === 70) closed = (parseInt(vv, 10) & 1) === 1;
+          else if (cc === 10) x = parseFloat(vv); else if (cc === 20 && x != null) { pts.push([x, parseFloat(vv)]); x = null; }
+          j++;
+        }
+        if (section === 'ENTITIES') {
+          if (!closed && pts.length > 2) { const a = pts[0], b = pts[pts.length - 1]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3) { closed = true; pts.pop(); } }
+          if (closed && pts.length >= 3) polys.push({ layer, pts }); else for (let q = 0; q + 1 < pts.length; q++) segs.push({ layer, a: pts[q], b: pts[q + 1] });
+        }
+        i = j; continue;
+      }
+      if (c === 0 && v === 'POLYLINE') {
+        let j = i + 1, layer = '', closed = false, pts = [];
+        while (j < pairs.length && pairs[j][0] !== 0) { if (pairs[j][0] === 8) layer = pairs[j][1]; if (pairs[j][0] === 70) closed = (parseInt(pairs[j][1], 10) & 1) === 1; j++; }
+        while (j < pairs.length && !(pairs[j][0] === 0 && pairs[j][1] === 'SEQEND')) {
+          if (pairs[j][0] === 0 && pairs[j][1] === 'VERTEX') {
+            let k2 = j + 1, x = null, y = null;
+            while (k2 < pairs.length && pairs[k2][0] !== 0) { if (pairs[k2][0] === 10) x = parseFloat(pairs[k2][1]); if (pairs[k2][0] === 20) y = parseFloat(pairs[k2][1]); k2++; }
+            if (x != null && y != null) pts.push([x, y]); j = k2; continue;
+          }
+          j++;
+        }
+        if (section === 'ENTITIES') { if (closed && pts.length >= 3) polys.push({ layer, pts }); else for (let q = 0; q + 1 < pts.length; q++) segs.push({ layer, a: pts[q], b: pts[q + 1] }); }
+        i = j + 1; continue;
+      }
+      if (c === 0 && v === 'LINE' && section === 'ENTITIES') {
+        let j = i + 1, layer = '', x1, y1, x2, y2;
+        while (j < pairs.length && pairs[j][0] !== 0) { const [cc, vv] = pairs[j]; if (cc === 8) layer = vv; if (cc === 10) x1 = +vv; if (cc === 20) y1 = +vv; if (cc === 11) x2 = +vv; if (cc === 21) y2 = +vv; j++; }
+        if ([x1, y1, x2, y2].every(isFinite)) segs.push({ layer, a: [x1, y1], b: [x2, y2] });
+        i = j; continue;
+      }
+    }
+    i++;
+  }
+  /* join loose segments into closed loops */
+  const tol = 1e-3, key = p => Math.round(p[0] / tol) + ',' + Math.round(p[1] / tol);
+  const usedSeg = new Array(segs.length).fill(false);
+  for (let s = 0; s < segs.length; s++) {
+    if (usedSeg[s]) continue;
+    const loop = [segs[s].a, segs[s].b]; usedSeg[s] = true; let grew = true;
+    while (grew) {
+      grew = false;
+      const end = loop[loop.length - 1];
+      if (key(end) === key(loop[0]) && loop.length > 3) break;
+      for (let t = 0; t < segs.length; t++) {
+        if (usedSeg[t] || segs[t].layer !== segs[s].layer) continue;
+        if (key(segs[t].a) === key(end)) { loop.push(segs[t].b); usedSeg[t] = true; grew = true; break; }
+        if (key(segs[t].b) === key(end)) { loop.push(segs[t].a); usedSeg[t] = true; grew = true; break; }
+      }
+    }
+    if (loop.length > 3 && key(loop[0]) === key(loop[loop.length - 1])) { loop.pop(); polys.push({ layer: segs[s].layer, pts: loop }); }
+  }
+  return { insunits, polys };
+};
+L.dxfToPieces = function (parsed, factor) {
+  const f = factor || 1;
+  const COUNTER = /counter|top|stone|granite|quartz|marble|slab|ss-|solid/i;
+  const anyCounterLayer = parsed.polys.some(p => COUNTER.test(p.layer));
+  return parsed.polys.map((p, idx) => {
+    const pts = p.pts.map(q => [q[0] * f, q[1] * f]);
+    const box = L.orientedBox(pts);
+    const areaIn = L.polyArea(pts);
+    const isRect = Math.abs(box.len * box.wid - areaIn) < Math.max(1, areaIn * 0.01);
+    return { idx, layer: p.layer, len: box.len, wid: box.wid, sqft: areaIn / 144, isRect, likely: anyCounterLayer ? COUNTER.test(p.layer) : true, pts };
+  }).filter(x => x.sqft >= 0.25 && x.sqft <= 200).sort((a, b) => b.sqft - a.sqft);
+};
+
+/* ---- OBJ reader: find up-facing surfaces at countertop height ---- */
+L.parseOBJ = function (text) {
+  const V = [], F = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const ln = raw.trim();
+    if (ln.startsWith('v ')) { const a = ln.split(/\s+/); V.push([+a[1], +a[2], +a[3]]); }
+    else if (ln.startsWith('f ')) {
+      const idx = ln.split(/\s+/).slice(1).map(t => { const n = parseInt(t.split('/')[0], 10); return n < 0 ? V.length + n : n - 1; }).filter(n => n >= 0);
+      if (idx.length >= 3) F.push(idx);
+    }
+  }
+  return { V, F };
+};
+L.objGuessUnits = function (obj, up) {
+  const ui = up === 'z' ? 2 : 1;
+  let lo = 1e18, hi = -1e18; for (const v of obj.V) { if (v[ui] < lo) lo = v[ui]; if (v[ui] > hi) hi = v[ui]; }
+  const h = hi - lo;
+  if (h > 600) return 'mm'; if (h > 150) return 'cm'; if (h > 20) return 'in'; if (h > 5) return 'ft'; return 'm';
+};
+L.UNIT_IN = { in: 1, ft: 12, cm: 1 / 2.54, mm: 1 / 25.4, m: 39.3700787 };
+L.objToPieces = function (obj, up, units) {
+  const f = L.UNIT_IN[units] || 1, ui = up === 'z' ? 2 : 1, ax = up === 'z' ? [0, 1] : [0, 2];
+  const V = obj.V.map(v => v.map(c => c * f));
+  let floor = 1e18; for (const v of V) floor = Math.min(floor, v[ui]);
+  const faces = [];
+  obj.F.forEach((fc, fi) => {
+    const p = fc.map(i => V[i]);
+    let nx = 0, ny = 0, nz = 0;
+    for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
+    const len = Math.hypot(nx, ny, nz); if (!len) return;
+    const nUp = [nx, ny, nz][ui] / len;
+    if (nUp < 0.97) return;
+    const h = p.reduce((a, v) => a + v[ui], 0) / p.length - floor;
+    if (h < 24 || h > 46) return;
+    faces.push({ fi, idx: fc, h, area: L.polyArea(p.map(v => [v[ax[0]], v[ax[1]]])) });
+  });
+  /* group by shared vertex positions & similar height */
+  const pk = i => V[i].map(c => Math.round(c * 4)).join(',');
+  const parent = faces.map((_, i) => i), find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  const byV = {};
+  faces.forEach((fc, i) => fc.idx.forEach(vi => { const k = pk(vi); if (byV[k] != null) { const j = byV[k]; if (Math.abs(faces[j].h - fc.h) < 0.6) parent[find(i)] = find(j); } else byV[k] = i; }));
+  const groups = {};
+  faces.forEach((fc, i) => { const r = find(i); (groups[r] = groups[r] || []).push(fc); });
+  return Object.values(groups).map((g, gi) => {
+    const pts = []; const seen = {};
+    g.forEach(fc => fc.idx.forEach(vi => { const k = pk(vi); if (!seen[k]) { seen[k] = 1; pts.push([V[vi][ax[0]], V[vi][ax[1]]]); } }));
+    const hull = L.hull(pts);
+    const box = L.orientedBox(hull);
+    const area = g.reduce((a, fc) => a + fc.area, 0);
+    return { idx: gi, layer: 'height ' + L.fmtIn(g[0].h) + '"', len: box.len, wid: box.wid, sqft: area / 144, h: g[0].h, likely: true, isRect: Math.abs(box.len * box.wid - area) < Math.max(1, area * .02) };
+  }).filter(x => x.sqft >= 0.5 && x.wid >= 8).sort((a, b) => b.sqft - a.sqft);
+};
+L.hull = function (pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  up.pop(); lo.pop(); return lo.concat(up);
+};
+
+if (typeof module !== 'undefined') module.exports = L;
+
+</script>
+<script>
+{
+/* ===================== helpers ===================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-5);
+const clone = o => JSON.parse(JSON.stringify(o));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const fmtDate = s => { if (!s) return ''; const d = new Date(s + 'T12:00:00'); return isNaN(d) ? s : d.toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }); };
+const addDays = (s, n) => { const d = new Date((s || today()) + 'T12:00:00'); d.setDate(d.getDate() + (+n || 0)); return d.toISOString().slice(0, 10); };
+const getP = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+const setP = (o, p, v) => { const ks = p.split('.'); let a = o; ks.slice(0, -1).forEach(k => { if (a[k] == null || typeof a[k] !== 'object') a[k] = {}; a = a[k]; }); a[ks[ks.length - 1]] = v; };
+const M = L.money, f2 = n => (Math.round(n * 100) / 100).toFixed(2);
+const EDGES = ['Eased', 'Ogee', 'Bullnose', 'Half bullnose', 'Mitered', 'Bevel', 'Waterfall', 'Other'];
+const TYPES = { natural: 'Natural stone', quartz: 'Quartz / engineered', solid: 'Solid surface' };
+const PROVS = ['AB', 'BC', 'SK', 'MB', 'ON', 'QC', 'NB', 'NS', 'PE', 'NL', 'YT', 'NT', 'NU'];
+const ZCOL = ['#2C7A9E', '#B4540A', '#7A3FA0', '#2E7D4F', '#9C2B4E', '#56606B', '#8A6D1F', '#1F6F8B'];
+const TERMS = 'Template, fabrication, delivery & installation are included in pricing. Plumbing, electrical work, backsplash, sinks, faucets, brackets, additional support and removal of existing are excluded. Estimate is based on drawing or measurements provided and is subject to change if at template stage size varies from original drawing or plan provided. This price is valid for 30 days from the date of this quotation. Final prices will be adjusted after final measurements and templating if applicable. A DEPOSIT OF 50% IS REQUIRED TO PROCEED IF THE ESTIMATE IS APPROVED AND THE OTHER 50% ON THE DAY BEFORE THE DELIVERY. Granite is a product of nature and therefore it is impossible to guarantee uniformity of color, veining or any other characteristics. Variations in colour, fissures, markings, micro cracks and pitting are all natural characteristics of stone and should not be considered defects. Final products may vary. West Point Stones warranties the installation of countertops for a period of one year. Granite or Quartz should never be stepped or sat on. This warranty does not cover any structural shift or extreme pressure, or items placed on the stone which could result in damage to the granite or quartz, or cause it to scratch, crack or chip. We reserve the right to charge for changes requested after template. In the event of a cancellation following approval and sign off by the customer (you), West Point Stones Inc. will retain 25% of the total value of the project. Cancellation following sign off and template will result in West Point Stones Inc. retaining the entire deposit.';
+const defaults = () => ({
+  company: { name: 'West Point Stones Inc.', address: '88 Skyline Crescent NE, Calgary, AB T2K 5X7', phone1: '(403) 874-7681', phone2: '(403) 264-4211', email: '', web: 'www.westpointstones.com', gstNo: '' },
+  logo: '',
+  rates: { fab: 60, edge: 25, gst: 5, remnant: '' },
+  cut: { kerf: 0.75, margin: 0.5, veinZones: true, useRemnants: true },
+  num: { auto: true, prefix: '', next: 7027, suffix: 'L', warnDup: true },
+  terms: TERMS,
+  materials: [],
+  remSeq: 1
+});
+const merge = (d, s) => { for (const k in s) { if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k]) && d[k] && typeof d[k] === 'object') merge(d[k], s[k]); else if (s[k] !== undefined) d[k] = s[k]; } return d; };
+
+/* ===================== state & storage ===================== */
+const S = { settings: defaults(), est: {}, rem: {}, mode: 'loading', col: null, view: 'estimates', cur: null, step: 1, plan: null, sample: null, caps: {} };
+const LS = 'westpoint.slabEstimator.v1';
+function localLoad() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
+function localSave() { try { localStorage.setItem(LS, JSON.stringify({ settings: S.settings, est: S.est, rem: S.rem })); } catch (e) { /* storage unavailable */ } }
+const queue = new Map(); let flushT = null, flushing = false;
+function persist(kind, id) { queue.set(kind === 's' ? 'settings' : kind + '-' + id, { kind, id }); clearTimeout(flushT); flushT = setTimeout(flush, 700); }
+async function flush() {
+  if (flushing) { flushT = setTimeout(flush, 500); return; }
+  flushing = true;
+  try {
+    for (const [key, q] of [...queue]) {
+      queue.delete(key);
+      let val = q.kind === 's' ? S.settings : q.kind === 'e' ? S.est[q.id] : S.rem[q.id];
+      if (val && q.kind === 'e') { try { const c = L.calc(val, S.settings, Object.values(S.rem)); val.total = c.total; val.sqft = c.sqft; val.slabs = c.mats.reduce((a, m) => a + m.chargeSlabs, 0); } catch (e) { /* keep old total */ } }
+      if (S.mode !== 'db') continue;
+      const ref = S.col.doc(key);
+      const write = () => val ? ref.set(clone(val)) : ref.delete();
+      try { await write(); }
+      catch (e) {
+        if (e && e.code === 'unavailable') { await sleep(700 + Math.random() * 900); try { await write(); } catch (e2) { storeFail(e2); } }
+        else storeFail(e);
+      }
+    }
+  } finally { flushing = false; localSave(); }
+}
+function storeFail(e) {
+  const c = e && e.code;
+  if (c === 'quota_exceeded') { toast('Storage is full. Delete old estimates or remnants to save more.'); return; }
+  S.mode = 'local'; banner();
+}
+function banner() {
+  const b = $('#banner');
+  if (S.mode === 'local') b.innerHTML = '<div style="max-width:1240px;margin:12px auto 0;padding:0 max(3vw,16px)"><div class="note w"><b>Saving in this browser only.</b> Your work isn\'t being saved to your Claude account in this view – sign in to Claude, or ask the app owner for Contributor access. You can download a backup any time in Settings.</div></div>';
+  else b.innerHTML = '';
+}
+async function init() {
+  const loc = localLoad();
+  if (loc) { S.settings = merge(defaults(), loc.settings || {}); S.est = loc.est || {}; S.rem = loc.rem || {}; }
+  route();
+  const cl = window.claude;
+  if (!cl || !cl.use) { S.mode = 'local'; banner(); render(); return; }
+  cl.use('sample').then(s => { S.sample = s; if (S.view === 'estimate' && S.step === 2) render(); }).catch(() => {});
+  try {
+    const [user, db] = await Promise.all([cl.use('user'), cl.use('db')]);
+    const id = user ? await user.id() : null;
+    if (!db || !id) { S.mode = 'local'; banner(); render(); return; }
+    S.col = db.collection('data/users/' + id);
+    const snap = await Promise.race([S.col.get(), sleep(10000).then(() => 'timeout')]);
+    if (snap === 'timeout') { S.mode = 'local'; banner(); render(); toast('Your saved data could not be reached yet.'); return; }
+    S.mode = 'db';
+    if (snap.empty) {
+      persist('s');
+      Object.keys(S.est).forEach(k => persist('e', k));
+      Object.keys(S.rem).forEach(k => persist('r', k));
+    } else {
+      const est = {}, rem = {}; let st = null;
+      snap.docs.forEach(d => { const v = d.data(); if (!v) return; if (d.id === 'settings') st = v; else if (d.id.startsWith('e-')) est[d.id.slice(2)] = clone(v); else if (d.id.startsWith('r-')) rem[d.id.slice(2)] = clone(v); });
+      if (st) S.settings = merge(defaults(), clone(st));
+      S.est = est; S.rem = rem; localSave();
+    }
+  } catch (e) { S.mode = 'local'; }
+  banner(); render();
+}
+
+/* ===================== UI utilities ===================== */
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); }
+function openModal(html) {
+  const m = $('#modal'); m.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><div>' + html + '</div></div>';
+  const first = m.querySelector('input,select,textarea,button'); if (first) setTimeout(() => first.focus(), 30);
+  return m.firstChild;
+}
+function closeModal() { $('#modal').innerHTML = ''; }
+function ask(title, text, ok, danger) {
+  return new Promise(res => {
+    const el = openModal('<h2>' + esc(title) + '</h2><p style="margin:0">' + esc(text) + '</p><div class="row" style="justify-content:flex-end"><button class="btn" data-x="no">Cancel</button><button class="btn p ' + (danger ? 'danger' : '') + '" data-x="yes" style="' + (danger ? 'background:#B42318;border-color:#B42318;color:#fff' : '') + '">' + esc(ok) + '</button></div>');
+    el.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x || e.target === el) { closeModal(); res(!!x && x.dataset.x === 'yes'); } });
+  });
+}
+function askText(title, label, val, hint) {
+  return new Promise(res => {
+    const el = openModal('<h2>' + esc(title) + '</h2><form id="af" style="display:flex;flex-direction:column;gap:14px"><label class="f">' + esc(label) + '<input id="ai" value="' + esc(val || '') + '" autocomplete="off"></label>' + (hint ? '<p class="hint" style="margin:-6px 0 0">' + esc(hint) + '</p>' : '') + '<div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x="no">Cancel</button><button class="btn p">OK</button></div></form>');
+    el.querySelector('#af').addEventListener('submit', e => { e.preventDefault(); const v = el.querySelector('#ai').value; closeModal(); res(v); });
+    el.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x || e.target === el) { closeModal(); res(null); } });
+  });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').innerHTML) { const n = $('#modal [data-x="no"]'); if (n) n.click(); else closeModal(); } });
+const loaded = {};
+function loadScript(src) { if (loaded[src]) return loaded[src]; loaded[src] = new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete loaded[src]; bad(new Error('Could not load ' + src)); }; document.head.appendChild(s); }); return loaded[src]; }
+
+/* ===================== routing ===================== */
+function route() {
+  const h = (location.hash || '').slice(1);
+  S.view = ['estimates', 'remnants', 'setup', 'estimate'].includes(h) ? h : 'estimates';
+  if (S.view === 'estimate' && (!S.cur || !S.est[S.cur])) S.view = 'estimates';
+  document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.v === S.view || (S.view === 'estimate' && a.dataset.v === 'estimates')));
+  render();
+}
+window.addEventListener('hashchange', route);
+function go(v) { if (location.hash.slice(1) === v) route(); else location.hash = v; }
+function render() {
+  brand();
+  const app = $('#app');
+  $('#stepbar').innerHTML = S.view === 'estimate' ? stepBar() : '';
+  if (S.mode === 'loading' && !Object.keys(S.est).length && S.view !== 'setup') { app.innerHTML = '<div class="empty">Loading your estimates…</div>'; return; }
+  app.innerHTML = S.view === 'remnants' ? vRemnants() : S.view === 'setup' ? vSetup() : S.view === 'estimate' ? vEditor() : vList();
+  if (S.view === 'estimate' && S.step === 2) mountViewer();
+}
+function brand() {
+  const c = S.settings.company || {};
+  $('#brand').innerHTML = (S.settings.logo ? '<img src="' + esc(S.settings.logo) + '" alt="' + esc(c.name || 'Company logo') + '">' : '<span class="mark" aria-hidden="true">WP</span>') + '<span>Slab Estimator</span>';
+}
+
+/* ===================== estimates list ===================== */
+function custName(e) { return (e.customer && (e.customer.company || e.customer.name)) || 'Untitled estimate'; }
+function vList() {
+  const q = (S.q || '').toLowerCase();
+  const list = Object.values(S.est).sort((a, b) => (b.updated || 0) - (a.updated || 0)).filter(e => !q || [e.number, e.customer && e.customer.name, e.customer && e.customer.company, e.customer && e.customer.city, e.projectType].join(' ').toLowerCase().includes(q));
+  const all = Object.values(S.est);
+  const month = today().slice(0, 7), mon = all.filter(e => (e.date || '').slice(0, 7) === month);
+  const rows = list.map(e => '<tr><td style="font-weight:700;padding-left:16px">' + esc(e.number || '—') + '</td><td>' + esc(custName(e)) + (e.customer && e.customer.company && e.customer.name ? '<div class="hint" style="margin:0">' + esc(e.customer.name) + '</div>' : '') + '</td><td style="color:var(--mut)">' + esc(e.projectType || '') + (e.customer && e.customer.city ? ' · ' + esc(e.customer.city) : '') + '</td><td style="color:var(--mut);white-space:nowrap">' + esc(fmtDate(e.date)) + '</td><td class="num" style="font-weight:700">' + (e.total != null ? M(e.total) : '—') + '</td><td class="num" style="white-space:nowrap"><button class="btn sm" data-act="open" data-id="' + esc(e.id) + '">Open</button> <button class="btn sm ghost" data-act="pdf" data-id="' + esc(e.id) + '">PDF</button> <button class="btn sm ghost" data-act="dup" data-id="' + esc(e.id) + '">Duplicate</button> <button class="icon" style="display:inline-grid;vertical-align:middle" aria-label="Delete estimate ' + esc(e.number || '') + '" data-act="delEst" data-id="' + esc(e.id) + '">' + trashSvg + '</button></td></tr>').join('');
+  return '<div class="row"><div class="sp" style="flex:1 1 300px"><h1>Estimates</h1><p class="hint" style="font-size:15px">Create a quote from a plan, drawing or 3D file – or open a saved one.</p></div><button class="btn p big" data-act="new">' + plusSvg + 'New Estimate</button></div>' +
+    '<div class="g"><div class="card"><div class="kl">Estimates this month</div><div class="kpi">' + mon.length + '</div></div><div class="card"><div class="kl">Quoted this month</div><div class="kpi">' + M(mon.reduce((a, e) => a + (e.total || 0), 0)) + '</div></div><div class="card"><div class="kl">Remnants available</div><div class="kpi">' + Object.values(S.rem).filter(r => r.status === 'available').length + '</div></div></div>' +
+    '<section class="card" style="padding:0;overflow:hidden"><div class="row" style="padding:14px 16px;border-bottom:1px solid var(--line)"><label for="q" class="hide">Search estimates</label><input id="q" data-q placeholder="Search by customer, estimate # or city…" value="' + esc(S.q || '') + '" style="flex:1 1 280px"></div>' +
+    (list.length ? '<div class="scroll"><table style="min-width:820px"><thead><tr><th style="padding-left:16px">Estimate #</th><th>Customer</th><th>Project</th><th>Date</th><th class="num">Total</th><th class="num">Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="empty">' + (all.length ? 'No estimates match your search.' : 'No estimates yet. Click <b>New Estimate</b> to start your first one.') + '</div>') + '</section>';
+}
+const plusSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const trashSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>';
+const arrowSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
+function newMaterialFrom(lib) { return lib ? Object.assign(clone(lib), { id: uid(), libId: lib.id, slabOverride: '' }) : { id: uid(), name: '', type: 'natural', veined: true, L: 126, W: 63, price: '', slabOverride: '' }; }
+function newEstimate() {
+  const s = S.settings, id = uid();
+  const number = s.num.auto ? (s.num.prefix || '') + s.num.next + (s.num.suffix || '') : '';
+  if (s.num.auto) { s.num.next = (parseInt(s.num.next, 10) || 0) + 1; persist('s'); }
+  S.est[id] = { id, number, date: today(), validDays: 30, projectType: 'Kitchen', installDate: '', notes: '', customer: { name: '', company: '', phone: '', email: '', street: '', city: '', prov: 'AB', postal: '' }, sameSite: true, site: { street: '', city: '', prov: 'AB', postal: '' }, pieces: [], materials: [newMaterialFrom(s.materials[0])], rates: { fab: s.rates.fab, edge: s.rates.edge, gst: s.rates.gst }, created: Date.now(), updated: Date.now() };
+  persist('e', id); S.cur = id; S.step = 1; S.plan = null; go('estimate');
+}
+
+/* ===================== editor ===================== */
+const STEPS = ['Customer', 'Plan', 'Pieces', 'Cutting Form', 'Pricing'];
+function stepBar() {
+  const e = S.est[S.cur];
+  return '<nav class="steps" aria-label="Estimate steps"><div>' + STEPS.map((n, i) => '<button class="st ' + (S.step === i + 1 ? 'on' : S.step > i + 1 ? 'done' : '') + '" data-act="step" data-n="' + (i + 1) + '" ' + (S.step === i + 1 ? 'aria-current="step"' : '') + '><b>' + (S.step > i + 1 ? '✓' : i + 1) + '</b><span>' + n + '</span></button>').join('') + '<span class="sp"></span><span class="hint" style="margin:0">' + esc((e.number || 'No #') + ' · ' + custName(e)) + ' · ' + (S.mode === 'db' ? 'Saved to your account' : 'Saved in this browser') + '</span></div></nav>';
+}
+function navBtns(back, next, nextLabel) {
+  return '<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:20px">' + (back ? '<button class="btn" data-act="step" data-n="' + back + '">Back</button>' : '<button class="btn" data-act="close">Close</button>') + (next ? '<button class="btn p big" data-act="step" data-n="' + next + '">' + esc(nextLabel) + arrowSvg + '</button>' : '') + '</div>';
+}
+function vEditor() {
+  const e = S.est[S.cur];
+  return [null, stCustomer, stPlan, stPieces, stCutting, stPricing][S.step](e);
+}
+const inp = (b, v, attrs) => '<input data-b="' + b + '" value="' + esc(v == null ? '' : v) + '" ' + (attrs || '') + '>';
+function stCustomer(e) {
+  const c = e.customer, st = e.site, dup = S.settings.num.warnDup && e.number && Object.values(S.est).some(o => o.id !== e.id && String(o.number).trim() === String(e.number).trim());
+  const prov = (b, v) => '<select data-b="' + b + '">' + PROVS.map(p => '<option' + (p === v ? ' selected' : '') + '>' + p + '</option>').join('') + '</select>';
+  return '<div><h1>Who is this estimate for?</h1><p class="hint" style="font-size:15px">Only a name is needed to start. Everything else can be added later.</p></div>' +
+    '<div class="row" style="align-items:flex-start;gap:20px"><div style="flex:999 1 520px;display:flex;flex-direction:column;gap:20px">' +
+    '<section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Customer information</h2><div class="g">' +
+    '<label class="f">Contact name' + inp('e:customer.name', c.name, 'autocomplete="off"') + '</label>' +
+    '<label class="f">Company name <span style="font-weight:400;color:var(--mut)">(optional)</span>' + inp('e:customer.company', c.company) + '</label>' +
+    '<label class="f">Phone' + inp('e:customer.phone', c.phone, 'type="tel"') + '</label>' +
+    '<label class="f">Email' + inp('e:customer.email', c.email, 'type="email"') + '</label></div>' +
+    '<h3>Billing address</h3><label class="f">Street address' + inp('e:customer.street', c.street) + '</label><div class="g3">' +
+    '<label class="f">City' + inp('e:customer.city', c.city) + '</label><label class="f">Province' + prov('e:customer.prov', c.prov) + '</label><label class="f">Postal code' + inp('e:customer.postal', c.postal) + '</label></div></section>' +
+    '<section class="card" style="display:flex;flex-direction:column;gap:12px"><div class="row"><h2 class="sp">Project / job site address</h2><label class="chk"><input type="checkbox" data-b="e:sameSite" data-rr ' + (e.sameSite ? 'checked' : '') + '>Same as billing address</label></div>' +
+    (e.sameSite ? '<p class="hint" style="margin:0">Uncheck when the job site is somewhere else – common on commercial jobs.</p>' : '<label class="f">Street address' + inp('e:site.street', st.street) + '</label><div class="g3"><label class="f">City' + inp('e:site.city', st.city) + '</label><label class="f">Province' + prov('e:site.prov', st.prov) + '</label><label class="f">Postal code' + inp('e:site.postal', st.postal) + '</label></div>') + '</section></div>' +
+    '<aside class="card" style="flex:1 1 300px;display:flex;flex-direction:column;gap:14px"><h2>Estimate details</h2>' +
+    '<label class="f">Estimate #' + inp('e:number', e.number, 'data-rr-blur') + '</label>' + (dup ? '<div class="note w" style="margin-top:-6px">This number is already used by another estimate.</div>' : '<p class="hint" style="margin-top:-8px">Type any number or format you like.</p>') +
+    '<label class="f">Date<input type="date" data-b="e:date" value="' + esc(e.date) + '"></label>' +
+    '<label class="f">Project type<select data-b="e:projectType">' + ['Kitchen', 'Bathroom', 'Kitchen & Bathrooms', 'Commercial', 'Laundry', 'Other'].map(p => '<option' + (p === e.projectType ? ' selected' : '') + '>' + esc(p) + '</option>').join('') + '</select></label>' +
+    '<label class="f">Valid for (days)' + inp('e:validDays', e.validDays, 'inputmode="numeric"') + '</label>' +
+    '<label class="f">Installation date <span style="font-weight:400;color:var(--mut)">(optional)</span><input type="date" data-b="e:installDate" value="' + esc(e.installDate || '') + '"></label>' +
+    '<label class="f">Notes on the estimate<textarea data-b="e:notes" rows="3">' + esc(e.notes || '') + '</textarea></label></aside></div>' +
+    navBtns(0, 2, 'Next: Plan');
+}
+
+/* ---------- step 2: plan ---------- */
+function stPlan(e) {
+  const p = S.plan;
+  let body = '';
+  if (!p) body = '';
+  else if (p.kind === 'msg') body = '<div class="note w">' + p.html + '</div>';
+  else if (p.kind === 'dxf' || p.kind === 'obj' || p.kind === 'stl') body = foundView(e, p);
+  else if (p.kind === 'image') body = traceView(e, p);
+  return '<div><h1>Upload the plan</h1><p class="hint" style="font-size:15px">Any file the customer sent you. The app detects the type and reads it – you confirm every piece in the next step.</p></div>' +
+    '<label class="drop" id="drop" for="file"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2C7A9E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span style="flex:1 1 260px"><b style="font-size:16px;display:block">' + (p && p.name ? 'Current file: ' + esc(p.name) + ' – drop another to replace' : 'Drop any file here, or browse') + '</b><span class="hint" style="margin:0">PDF plans · DXF (CAD) · OBJ / STL (3D) · photos & scans (JPG, PNG) · hand drawings</span></span><span class="tag b">Read automatically: DXF, OBJ, STL</span><span class="tag">Trace or read: PDF & images</span><span class="btn" role="button" tabindex="0" data-act="cam" style="flex:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Take photo</span><input id="cam" type="file" accept="image/*" capture="environment" class="hide"><input id="file" type="file" class="hide" accept=".pdf,.dxf,.obj,.stl,.png,.jpg,.jpeg,.webp,.gif,.bmp,.heic,.dwg,.skp,.ifc,.rvt,.glb,.gltf,.fbx,image/*"></label>' +
+    body +
+    '<div class="note i">All measuring and pricing is done by the app\'s own calculations. Handwritten numbers are only read and suggested – you confirm them. The plan file itself isn\'t stored; the pieces are.</div>' +
+    '<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:20px"><button class="btn" data-act="step" data-n="1">Back</button><div class="row"><button class="btn" data-act="step" data-n="3">Enter pieces by hand</button><button class="btn p big" data-act="step" data-n="3">Next: Review Pieces' + arrowSvg + '</button></div></div>';
+}
+function foundView(e, p) {
+  const units = Object.keys(L.UNIT_IN);
+  const rows = p.found.map((f, i) => '<tr><td><input type="checkbox" data-found="' + i + '" ' + (f.sel ? 'checked' : '') + ' aria-label="Use this piece"></td><td style="min-width:180px"><input data-fname="' + i + '" value="' + esc(f.name) + '" aria-label="Piece name"></td><td style="color:var(--mut)">' + esc(f.layer || '') + '</td><td class="num">' + f2(f.len) + ' × ' + f2(f.wid) + '</td><td class="num" style="font-weight:600">' + f2(f.sqft) + '</td><td>' + (f.isRect ? '<span class="tag">Rectangle</span>' : '<span class="tag w">Irregular – exact area used</span>') + '</td></tr>').join('');
+  return '<section class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row"><span class="tag ok">' + (p.kind === 'dxf' ? 'CAD drawing (DXF)' : '3D model (' + p.kind.toUpperCase() + ')') + '</span><span class="tag">' + (p.unitsFromFile ? 'Units from file: ' + esc(p.units) : 'Units: ' + esc(p.units)) + '</span><span class="sp"></span>' +
+    '<label class="f" style="display:flex;align-items:center;gap:8px">Drawing units<select data-plan="units" style="width:110px">' + units.map(u => '<option' + (u === p.units ? ' selected' : '') + '>' + u + '</option>').join('') + '</select></label>' +
+    (p.kind !== 'dxf' ? '<label class="f" style="display:flex;align-items:center;gap:8px">Up axis<select data-plan="up" style="width:90px"><option value="y"' + (p.up === 'y' ? ' selected' : '') + '>Y</option><option value="z"' + (p.up === 'z' ? ' selected' : '') + '>Z</option></select></label>' : '') + '</div>' +
+    (p.found.length ? '<h2>' + (p.kind === 'dxf' ? 'Closed shapes found' : 'Countertop surfaces found (24″–46″ high)') + ' (' + p.found.length + ')</h2><p class="hint" style="margin:-8px 0 0">Check the ones that get stone, name them, and add them to the estimate.</p><div class="scroll"><table class="pieces" style="min-width:640px"><thead><tr><th></th><th>Name</th><th>Layer / height</th><th class="num">Size (in)</th><th class="num">Sq ft</th><th>Shape</th></tr></thead><tbody>' + rows + '</tbody></table></div><div class="row"><button class="btn p" data-act="addFound">Add selected pieces</button><span class="hint" style="margin:0">' + e.pieces.length + ' piece(s) in this estimate so far</span></div>'
+      : '<div class="note w">No countertop shapes were found. ' + (p.kind === 'dxf' ? 'Countertops need to be closed outlines (polylines). Check the drawing units, or export the top view as PDF/image and trace it.' : 'Try another up axis or units, or export a top view as PDF/image and trace it.') + '</div>') + '</section>';
+}
+function traceView(e, p) {
+  const shapes = e.pieces.filter(x => p.shapes.some(s => s.pieceId === x.id));
+  const can = S.sample && p.blob;
+  return '<section class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row"><span class="tag ' + (p.ppi ? 'ok' : 'w') + '">' + (p.ppi ? 'Scale set: ' + f2(p.ppi) + ' px per inch' : 'No scale yet – set it before tracing') + '</span>' + (p.pages > 1 ? '<span class="row" style="gap:6px"><button class="btn sm" data-act="pdfPage" data-d="-1" ' + (p.page <= 1 ? 'disabled' : '') + '>‹ Page</button><span class="hint" style="margin:0">Page ' + p.page + ' of ' + p.pages + '</span><button class="btn sm" data-act="pdfPage" data-d="1" ' + (p.page >= p.pages ? 'disabled' : '') + '>Page ›</button></span>' : '') + '<span class="sp"></span><button class="btn sm" data-act="zoom" data-d="-1" aria-label="Zoom out">−</button><button class="btn sm" data-act="zoom" data-d="1" aria-label="Zoom in">+</button></div>' +
+    '<div class="row" style="align-items:flex-start;gap:20px"><div style="flex:999 1 560px;display:flex;flex-direction:column;gap:10px"><div class="tools" role="toolbar" aria-label="Tracing tools">' +
+    ['scale|Set scale', 'rect|Trace rectangle', 'poly|Trace shape (corners)'].map(t => { const [k, n] = t.split('|'); return '<button class="tool ' + (p.tool === k ? 'on' : '') + '" data-act="tool" data-t="' + k + '">' + n + '</button>'; }).join('') +
+    '<button class="tool" data-act="undoPt">Undo point</button>' + (p.tool === 'poly' ? '<button class="tool" data-act="finishPoly" ' + (p.pts.length < 3 ? 'disabled' : '') + '>Finish shape</button>' : '') + '</div>' +
+    '<div class="viewer" id="viewer"><canvas id="cv" aria-label="Plan image for tracing"></canvas></div><p class="hint" style="margin:0" id="tipline">' + esc(toolTip(p)) + '</p></div>' +
+    '<aside style="flex:1 1 300px;display:flex;flex-direction:column;gap:14px">' +
+    (can ? '<div class="card" style="display:flex;flex-direction:column;gap:10px;background:#FBFBFB"><h3>Read the pieces automatically</h3><p class="hint" style="margin:0">Works with printed blueprints and hand drawings: the app reads the measurements shown on this page and suggests the pieces. You review every number.' + (p.pages > 1 ? ' Go to the page that shows the counters first.' : '') + '</p><button class="btn p" data-act="readHand" ' + (p.reading ? 'disabled' : '') + '>' + (p.reading ? 'Reading this page…' : 'Read pieces from this page') + '</button></div>' : '') +
+    quickEntry(e) +
+    '<details class="card"><summary style="font-weight:700;cursor:pointer;min-height:28px">Or trace it (plans drawn to scale)</summary><ol style="margin:10px 0 0;padding-left:20px;font-size:14px;line-height:1.6"><li><b>Set scale:</b> tap both ends of a length you know, then type it.</li><li><b>Trace</b> each countertop: drag across it (or tap 2 corners) for a rectangle, or tap every corner of an odd shape. Lines snap straight.</li><li><b>Name it</b> – the app measures it in inches.</li></ol></details>' +
+    '<div class="card"><h3>Pieces in this estimate (' + e.pieces.length + ')</h3>' + (e.pieces.length ? e.pieces.map(x => '<div class="ln" style="padding:8px 0"><span>' + esc(x.name) + '<small style="display:block;width:auto">' + esc(L.pieceDims(x)) + '</small></span><b>' + f2(L.pieceSqft(x)) + ' sq ft</b></div>').join('') : '<p class="hint">None yet.</p>') + '</div></aside></div></section>';
+}
+function quickEntry(e) {
+  return '<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Type the measurements</h3><p class="hint" style="margin:0">Looking at the drawing, type each piece here.</p>' +
+    '<form id="qe" style="display:flex;flex-direction:column;gap:8px"><input id="qn" placeholder="Area name, e.g. Island" aria-label="Area name" autocomplete="off"><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="ql" placeholder="Length (in)" inputmode="decimal" aria-label="Length in inches"><input id="qw" placeholder="Width (in)" inputmode="decimal" aria-label="Width in inches"></div><button class="btn p">Add rectangle</button></form>' +
+    '<div class="row" style="gap:6px">' + ['L', 'U', 'angled'].map(t => '<button class="btn sm" data-act="addShape" data-t="' + t + '">+ ' + L.SHAPES[t] + '</button>').join('') + '</div></div>';
+}
+const SHAPE_FIELDS = { L: [['A', 'Top run (A)'], ['B', 'Side run (B)'], ['D1', 'Depth of top (D1)'], ['D2', 'Depth of side (D2)']], U: [['A', 'Left run (A)'], ['B', 'Back run (B)'], ['C', 'Right run (C)'], ['D', 'Depth (D)']], angled: [['A', 'Length (A)'], ['B', 'Width (B)'], ['c', 'Corner cut (c)']] };
+const SHAPE_SVG = {
+  L: '<polygon points="12,12 228,12 228,52 62,52 62,148 12,148" fill="#E4F1F7" stroke="#2C7A9E" stroke-width="2"/><text x="120" y="8" text-anchor="middle">A</text><text x="4" y="84" text-anchor="middle">B</text><text x="238" y="36" text-anchor="middle">D1</text><text x="37" y="162" text-anchor="middle">D2</text>',
+  U: '<polygon points="12,12 228,12 228,140 182,140 182,52 58,52 58,118 12,118" fill="#E4F1F7" stroke="#2C7A9E" stroke-width="2"/><text x="4" y="70" text-anchor="middle">A</text><text x="120" y="8" text-anchor="middle">B</text><text x="238" y="80" text-anchor="middle">C</text><text x="35" y="134" text-anchor="middle">D</text>',
+  angled: '<polygon points="42,22 198,22 228,52 228,118 198,148 42,148 12,118 12,52" fill="#E4F1F7" stroke="#2C7A9E" stroke-width="2"/><text x="120" y="16" text-anchor="middle">A</text><text x="4" y="88" text-anchor="middle">B</text><text x="222" y="30" text-anchor="middle">c</text>'
+};
+function shapeModal(id, type) {
+  const e = S.est[S.cur], p = id ? e.pieces.find(x => x.id === id) : null;
+  const sh = p && p.shape ? p.shape : { type };
+  const t = sh.type;
+  const el = openModal('<h2>' + (p ? 'Edit ' + esc(p.name) : 'New ' + L.SHAPES[t]) + '</h2><svg viewBox="-6 -6 252 176" style="width:100%;max-width:320px;align-self:center;font:700 13px Inter,sans-serif;fill:#225F7B" aria-hidden="true">' + SHAPE_SVG[t] + '</svg>' +
+    '<form id="sf" style="display:flex;flex-direction:column;gap:12px"><label class="f">Area name<input name="name" value="' + esc(p ? p.name : (t === 'angled' ? 'Island' : 'Kitchen')) + '"></label><div class="g" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
+    SHAPE_FIELDS[t].map(([k, lab]) => '<label class="f">' + lab + ' – in<input name="' + k + '" value="' + esc(sh[k] || '') + '" inputmode="decimal" required></label>').join('') + '</div>' +
+    '<p class="hint" style="margin:0">' + (t === 'angled' ? 'The 4 corners are cut at 45°. Area is exact.' : 'Runs are measured on the outside (wall) edge. The app cuts it as ' + (t === 'L' ? '2' : '3') + ' pieces joined at the corners; area is exact.') + '</p>' +
+    '<div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x="no">Cancel</button><button class="btn p">' + (p ? 'Save' : 'Add piece') + '</button></div></form>');
+  el.querySelector('#sf').addEventListener('submit', ev => {
+    ev.preventDefault(); const fd = new FormData(ev.target), shape = { type: t };
+    SHAPE_FIELDS[t].forEach(([k]) => { const v = L.parseIn(fd.get(k)); shape[k] = v ? f2(v) : ''; });
+    const pc = p || { id: uid(), zone: '', matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: false };
+    pc.name = String(fd.get('name') || L.SHAPES[t]).trim(); pc.shape = shape; pc.area = '';
+    const si = L.shapeInfo(pc); pc.len = si ? f2(si.len) : ''; pc.wid = si ? f2(si.wid) : '';
+    if (!p) e.pieces.push(pc);
+    touch(); closeModal(); render(); toast(pc.name + ': ' + f2(L.pieceSqft(pc)) + ' sq ft');
+  });
+  el.addEventListener('click', ev => { if (ev.target.closest('[data-x="no"]') || ev.target === el) closeModal(); });
+}
+function toolTip(p) {
+  if (p.tool === 'scale') return p.pts.length ? 'Click the other end of the known length.' : 'Click one end of a length you know (for example a wall or a written dimension line).';
+  if (!p.ppi) return 'Set the scale first, so the app can measure.';
+  if (p.tool === 'rect') return p.pts.length ? 'Click the opposite corner.' : 'Click one corner of the countertop.';
+  return p.pts.length ? p.pts.length + ' corner(s). Keep clicking corners, then press Finish shape (or click the first corner).' : 'Click each corner of the countertop in order.';
+}
+let VZ = 1;
+function mountViewer() {
+  const p = S.plan; if (!p || p.kind !== 'image') return;
+  const cv = $('#cv'), vw = $('#viewer'); if (!cv) return;
+  const fit = Math.min(1, (vw.clientWidth - 2) / p.w);
+  p.z = fit * VZ;
+  cv.width = Math.round(p.w * p.z); cv.height = Math.round(p.h * p.z);
+  drawViewer();
+  cv.style.touchAction = p.tool === 'rect' ? 'none' : 'manipulation';
+  let down = null;
+  cv.onpointerdown = ev => { const r = cv.getBoundingClientRect(); down = [(ev.clientX - r.left) / p.z, (ev.clientY - r.top) / p.z]; };
+  cv.onpointerup = ev => {
+    const r = cv.getBoundingClientRect(), at = [(ev.clientX - r.left) / p.z, (ev.clientY - r.top) / p.z], st = down; down = null;
+    if (st && p.tool === 'rect' && p.ppi && !p.pts.length && Math.hypot(at[0] - st[0], at[1] - st[1]) * p.z > 14) { p.pts = [st]; viewerClick(at[0], at[1]); return; }
+    viewerClick(at[0], at[1]);
+  };
+}
+function drawViewer() {
+  const p = S.plan, cv = $('#cv'); if (!cv) return;
+  const g = cv.getContext('2d'), z = p.z;
+  g.clearRect(0, 0, cv.width, cv.height); g.drawImage(p.img, 0, 0, cv.width, cv.height);
+  const e = S.est[S.cur];
+  g.lineWidth = 2.5; g.font = '600 13px Inter, sans-serif';
+  if (p.scaleLine) { g.strokeStyle = '#B4540A'; g.beginPath(); g.moveTo(p.scaleLine[0][0] * z, p.scaleLine[0][1] * z); g.lineTo(p.scaleLine[1][0] * z, p.scaleLine[1][1] * z); g.stroke(); }
+  p.shapes.forEach((s, i) => {
+    const pc = e.pieces.find(x => x.id === s.pieceId); if (!pc) return;
+    const pts = s.type === 'rect' ? [[s.pts[0][0], s.pts[0][1]], [s.pts[1][0], s.pts[0][1]], [s.pts[1][0], s.pts[1][1]], [s.pts[0][0], s.pts[1][1]]] : s.pts;
+    g.fillStyle = 'rgba(44,122,158,.18)'; g.strokeStyle = '#2C7A9E';
+    g.beginPath(); pts.forEach((q, j) => j ? g.lineTo(q[0] * z, q[1] * z) : g.moveTo(q[0] * z, q[1] * z)); g.closePath(); g.fill(); g.stroke();
+    const cx = pts.reduce((a, q) => a + q[0], 0) / pts.length * z, cy = pts.reduce((a, q) => a + q[1], 0) / pts.length * z;
+    const t = pc.name; const w = g.measureText(t).width + 12;
+    g.fillStyle = '#fff'; g.fillRect(cx - w / 2, cy - 11, w, 22); g.fillStyle = '#225F7B'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, cx, cy);
+  });
+  if (p.pts.length) {
+    g.strokeStyle = p.tool === 'scale' ? '#B4540A' : '#2C7A9E'; g.beginPath(); p.pts.forEach((q, j) => j ? g.lineTo(q[0] * z, q[1] * z) : g.moveTo(q[0] * z, q[1] * z)); g.stroke();
+    p.pts.forEach(q => { g.fillStyle = '#fff'; g.beginPath(); g.arc(q[0] * z, q[1] * z, 6, 0, 7); g.fill(); g.stroke(); });
+  }
+  const tl = $('#tipline'); if (tl) tl.textContent = toolTip(p);
+}
+async function viewerClick(x, y) {
+  const p = S.plan;
+  if (p.tool !== 'scale' && !p.ppi) { toast('Set the scale first: click Set scale, then two points.'); p.tool = 'scale'; render(); return; }
+  if (p.tool === 'poly' && p.pts.length >= 3 && Math.hypot(x - p.pts[0][0], y - p.pts[0][1]) * p.z < 12) { finishPoly(); return; }
+  if ((p.tool === 'poly' || p.tool === 'scale') && p.pts.length) {
+    const q = p.pts[p.pts.length - 1], dx = x - q[0], dy = y - q[1];
+    if (Math.abs(dy) < Math.abs(dx) * 0.12) y = q[1]; else if (Math.abs(dx) < Math.abs(dy) * 0.12) x = q[0];
+  }
+  p.pts.push([x, y]); drawViewer();
+  if (p.tool === 'scale' && p.pts.length === 2) {
+    const d = Math.hypot(p.pts[1][0] - p.pts[0][0], p.pts[1][1] - p.pts[0][1]);
+    const v = await askText('Set the scale', 'How long is this line in real life? (inches)', '', 'Fractions work, e.g. 92 3/4 or 7\' 4"');
+    const inch = L.parseIn(v);
+    if (inch > 0 && d > 2) { p.ppi = d / inch; p.scaleLine = p.pts.slice(); p.tool = 'rect'; toast('Scale set. Now trace each countertop.'); }
+    p.pts = []; render();
+  } else if (p.tool === 'rect' && p.pts.length === 2) {
+    const [a, b] = p.pts; p.pts = [];
+    const w = Math.abs(b[0] - a[0]) / p.ppi, h = Math.abs(b[1] - a[1]) / p.ppi;
+    if (w < 2 || h < 2) { render(); return; }
+    await addTraced({ type: 'rect', pts: [a, b] }, Math.max(w, h), Math.min(w, h), null);
+  }
+}
+async function finishPoly() {
+  const p = S.plan; if (p.pts.length < 3) return;
+  const pts = p.pts.map(q => [q[0] / p.ppi, q[1] / p.ppi]); const shape = { type: 'poly', pts: p.pts.slice() }; p.pts = [];
+  const box = L.orientedBox(pts); await addTraced(shape, box.len, box.wid, L.polyArea(pts) / 144);
+}
+async function addTraced(shape, len, wid, area) {
+  const e = S.est[S.cur];
+  const name = await askText('Name this piece', 'Area name', 'Piece ' + (e.pieces.length + 1), 'Measured: ' + f2(len) + '" × ' + f2(wid) + '"' + (area ? ' · ' + f2(area) + ' sq ft (exact shape)' : ''));
+  if (name === null) { render(); return; }
+  const pc = { id: uid(), name: name || 'Piece', zone: '', len: f2(len), wid: f2(wid), area: area ? f2(area) : '', matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: false };
+  e.pieces.push(pc); shape.pieceId = pc.id; S.plan.shapes.push(shape); touch(); render();
+}
+async function onFile(file) {
+  if (!file) return;
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  try {
+    if (ext === 'dxf') {
+      const parsed = L.parseDXF(await file.text());
+      const u = { 1: 'in', 2: 'ft', 4: 'mm', 5: 'cm', 6: 'm' }[parsed.insunits];
+      S.plan = { kind: 'dxf', name: file.name, parsed, units: u || 'in', unitsFromFile: !!u };
+      refreshFound();
+    } else if (ext === 'obj' || ext === 'stl') {
+      const obj = ext === 'obj' ? L.parseOBJ(await file.text()) : parseSTL(await file.arrayBuffer());
+      const up = 'y'; S.plan = { kind: ext, name: file.name, obj, up, units: L.objGuessUnits(obj, up) };
+      refreshFound();
+    } else if (ext === 'pdf') {
+      S.plan = { kind: 'msg', name: file.name, html: 'Opening the PDF…' }; render();
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js');
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+      const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      S.plan = { kind: 'image', name: file.name, pdf, page: 1, pages: pdf.numPages, shapes: [], pts: [], tool: 'scale', ppi: null };
+      await renderPdfPage();
+    } else if (['dwg', 'skp', 'ifc', 'rvt', 'glb', 'gltf', 'fbx', '3dm', 'kit'].includes(ext)) {
+      S.plan = { kind: 'msg', name: file.name, html: '<b>' + esc(ext.toUpperCase()) + ' files are planned for version 1.1.</b> For now, export from the design program as <b>DXF</b> (2D top view), <b>OBJ</b> (3D model) or <b>PDF</b>, or take a screenshot of the top view and trace it here.' };
+    } else {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = url; });
+      S.plan = { kind: 'image', name: file.name, img, w: img.naturalWidth, h: img.naturalHeight, blob: file, shapes: [], pts: [], tool: 'scale', ppi: null };
+    }
+  } catch (err) {
+    S.plan = { kind: 'msg', name: file.name, html: ext === 'heic' ? '<b>This HEIC photo can\'t be opened in this browser.</b> Please send it as JPG (on iPhone: Settings › Camera › Formats › Most Compatible) or take a screenshot of it.' : '<b>This file could not be read.</b> ' + esc(err && err.message ? err.message : '') + ' Try exporting it as PDF, DXF or an image.' };
+  }
+  VZ = 1; render();
+}
+async function renderPdfPage() {
+  const p = S.plan, page = await p.pdf.getPage(p.page);
+  const vp0 = page.getViewport({ scale: 1 }), scale = Math.min(3, 2400 / Math.max(vp0.width, vp0.height));
+  const vp = page.getViewport({ scale });
+  const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: g, viewport: vp }).promise;
+  p.img = c; p.w = c.width; p.h = c.height; p.shapes = []; p.pts = []; p.ppi = null; p.scaleLine = null; p.tool = 'scale';
+  p.blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .9));
+}
+function parseSTL(buf) {
+  const dv = new DataView(buf), V = [], F = [];
+  const n = buf.byteLength >= 84 ? dv.getUint32(80, true) : 0;
+  if (84 + n * 50 === buf.byteLength) {
+    for (let i = 0; i < n; i++) { const o = 84 + i * 50 + 12; const base = V.length; for (let k = 0; k < 3; k++) V.push([dv.getFloat32(o + k * 12, true), dv.getFloat32(o + k * 12 + 4, true), dv.getFloat32(o + k * 12 + 8, true)]); F.push([base, base + 1, base + 2]); }
+  } else {
+    const t = new TextDecoder().decode(buf), re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g; let m, tri = [];
+    while ((m = re.exec(t))) { tri.push(V.length); V.push([+m[1], +m[2], +m[3]]); if (tri.length === 3) { F.push(tri); tri = []; } }
+  }
+  return { V, F };
+}
+function refreshFound() {
+  const p = S.plan, old = p.found || [];
+  const raw = p.kind === 'dxf' ? L.dxfToPieces(p.parsed, L.UNIT_IN[p.units]) : L.objToPieces(p.obj, p.up, p.units);
+  p.found = raw.map((f, i) => Object.assign(f, { sel: old[i] ? old[i].sel : f.likely, name: old[i] ? old[i].name : (f.likely && p.kind === 'dxf' && f.layer && !/^0$/.test(f.layer) ? f.layer + ' ' + (i + 1) : 'Piece ' + (i + 1)) }));
+}
+async function readHand() {
+  const p = S.plan, e = S.est[S.cur];
+  if (!S.sample || !p.blob) return;
+  p.reading = true; render();
+  try {
+    const lim = S.sample.limits ? await S.sample.limits() : { images: true };
+    if (lim && lim.images === false) throw { code: 'no_images' };
+    const blob = await shrink(p.img, p.pdf ? 2200 : 1800);
+    const prompt = 'You help a stone countertop fabricator. This image is one page of a job: either a printed architectural or interior-design blueprint, or a hand-drawn sketch. List every stone countertop piece shown: countertops, islands, peninsulas, vanities, reception or service counters, desks, benches – including solid surface, quartz, granite and marble tops. Skip tops clearly marked as laminate (for example PL-1, PL-2), and skip walls, floors, doors, cabinets and appliances. Use ONLY measurements printed or written on the page: never estimate from the drawing\'s proportions, never scale, never calculate, never invent. If the same counter appears in several views (plan, elevation, section), list it once and combine its length from one view with its depth from another only when both are printed. Give length and width (depth) as written; keep feet-inches as written, e.g. 13\' 6 1/4". Return only JSON in this exact shape: {"pieces":[{"name":"short area name, e.g. Reception counter","length":"as written","width":"as written","unclear":false,"note":"the view or sheet it came from, and anything to check"}]}. If a value is missing or hard to read, leave it empty and set unclear to true. If no countertops are shown on this page, return {"pieces":[]}.';
+    let out;
+    if (typeof S.sample.json === 'function') out = await S.sample.json(prompt, { images: [blob], modelTier: 'default' });
+    else { const r = await S.sample(prompt, { images: [blob], modelTier: 'default' }); out = JSON.parse((r.text.match(/\{[\s\S]*\}/) || ['{}'])[0]); }
+    const list = (out && Array.isArray(out.pieces) ? out.pieces : []).slice(0, 40);
+    p.reading = false;
+    if (!list.length) { render(); toast(p.pages > 1 ? 'No countertops found on this page. Try the page with the counter details.' : 'No countertop measurements could be read. Type or trace the pieces instead.'); return; }
+    reviewHand(e, list.map(x => ({ name: String(x.name || 'Piece').slice(0, 60), len: String(x.length || '').slice(0, 20), wid: String(x.width || '').slice(0, 20), unclear: !!x.unclear || !L.parseIn(x.length) || !L.parseIn(x.width), note: String(x.note || '').slice(0, 160), sel: true })));
+  } catch (err) {
+    p.reading = false; render();
+    toast(err && err.code === 'not_granted' ? 'Reading drawings isn\'t available in this view.' : err && err.code === 'rate_limited' ? 'Too many requests – try again in a minute.' : 'The drawing could not be read. Trace the pieces instead.');
+  }
+}
+function shrink(img, max) { const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, max / Math.max(w, h)); const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return new Promise(r => c.toBlob(r, 'image/jpeg', .88)); }
+function reviewHand(e, list) {
+  const el = openModal('<h2>Pieces read from the page</h2><p class="hint" style="margin:0">Check each number against the plan. Orange rows were unclear – type the value. Feet-inches like 13\' 6 1/4" are converted to inches.</p><div style="display:flex;flex-direction:column;gap:10px">' + list.map((x, i) => '<div class="card" style="padding:12px;display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;' + (x.unclear ? 'background:#FFF7EF;border-color:#F0C9A0' : '') + '"><input type="checkbox" data-h="' + i + '" checked aria-label="Use this piece"><input data-hn="' + i + '" value="' + esc(x.name) + '" aria-label="Piece name"><span></span><div class="row" style="gap:8px"><label class="f" style="flex:1">Length (in)<input data-hl="' + i + '" value="' + esc(x.len) + '"></label><label class="f" style="flex:1">Width (in)<input data-hw="' + i + '" value="' + esc(x.wid) + '"></label></div>' + (x.note ? '<span></span><p class="hint" style="margin:0">' + esc(x.note) + '</p>' : '') + '</div>').join('') + '</div><div class="row" style="justify-content:flex-end"><button class="btn" data-x="no">Cancel</button><button class="btn p" data-x="yes">Add pieces</button></div>');
+  el.addEventListener('click', ev => {
+    const x = ev.target.closest('[data-x]'); if (!x && ev.target !== el) return;
+    if (x && x.dataset.x === 'yes') {
+      list.forEach((it, i) => {
+        if (!el.querySelector('[data-h="' + i + '"]').checked) return;
+        const len = el.querySelector('[data-hl="' + i + '"]').value, wid = el.querySelector('[data-hw="' + i + '"]').value;
+        e.pieces.push({ id: uid(), name: el.querySelector('[data-hn="' + i + '"]').value || 'Piece', zone: '', len: L.parseIn(len) ? f2(L.parseIn(len)) : '', wid: L.parseIn(wid) ? f2(L.parseIn(wid)) : '', area: '', matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: !L.parseIn(len) || !L.parseIn(wid) || it.unclear, warnText: (it.unclear ? 'Read automatically – please check. ' : 'Read automatically. ') + (it.note || '') });
+      });
+      touch(); closeModal(); S.step = 3; render(); toast('Pieces added. Check them below.');
+    } else closeModal();
+  });
+}
+
+/* ---------- step 3: pieces ---------- */
+function matOptions(e, sel) { return e.materials.map((m, i) => '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.name || 'Material ' + (i + 1)) + '</option>').join('') + (sel && !e.materials.some(m => m.id === sel) ? '<option value="" selected>Choose…</option>' : ''); }
+function stPieces(e) {
+  const lib = S.settings.materials;
+  const mats = e.materials.map((m, i) => '<div class="card" style="display:flex;flex-direction:column;gap:12px;flex:1 1 300px"><div class="row"><span class="sw" style="background:' + ZCOL[i % ZCOL.length] + '"></span><h3 class="sp">Material ' + (i + 1) + '</h3>' + (e.materials.length > 1 ? '<button class="icon" aria-label="Remove material" data-act="delMat" data-id="' + esc(m.id) + '">' + trashSvg + '</button>' : '') + '</div>' +
+    '<label class="f">Name<input list="libmats" data-b="m:' + m.id + ':name" data-rr-blur value="' + esc(m.name) + '" placeholder="e.g. TCE – Dolce Crema – 3CM"></label>' +
+    '<div class="g" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label class="f">Stone type<select data-b="m:' + m.id + ':type">' + Object.entries(TYPES).map(([k, v]) => '<option value="' + k + '"' + (m.type === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label>' +
+    '<label class="f">Veining<select data-b="m:' + m.id + ':veined" data-bool>' + '<option value="1"' + (m.veined ? ' selected' : '') + '>Has veins</option><option value=""' + (!m.veined ? ' selected' : '') + '>No veins</option></select></label>' +
+    '<label class="f">Slab length (in)<input data-b="m:' + m.id + ':L" value="' + esc(m.L) + '" inputmode="decimal"></label><label class="f">Slab width (in)<input data-b="m:' + m.id + ':W" value="' + esc(m.W) + '" inputmode="decimal"></label></div>' +
+    '<label class="f">Price per slab ($)<input data-b="m:' + m.id + ':price" value="' + esc(m.price) + '" inputmode="decimal"></label>' +
+    '<button class="btn sm ghost" style="align-self:flex-start" data-act="saveLib" data-id="' + esc(m.id) + '">Save to my materials</button></div>').join('');
+  const rows = e.pieces.map((p, i) => '<tr><td class="full" style="min-width:190px"><div class="row" style="gap:6px;flex-wrap:nowrap"><input data-b="p:' + p.id + ':name" value="' + esc(p.name) + '" aria-label="Area name" data-rr-blur>' + (p.warn ? '<button class="tag w" style="border:0;cursor:pointer" data-act="okWarn" data-id="' + esc(p.id) + '" title="' + esc(p.warnText || 'Please check') + '">Check ✓</button>' : '') + '</div></td>' +
+    '<td style="min-width:120px"><input data-b="p:' + p.id + ':zone" value="' + esc(p.zone || '') + '" placeholder="' + esc(L.zoneOf(Object.assign({}, p, { zone: '' }))) + '" aria-label="Area group (for vein direction)"></td>' +
+    (L.shapeInfo(p) ? '<td colspan="2" class="full" style="width:200px"><div class="row" style="gap:6px;flex-wrap:nowrap"><span style="font-size:13px">' + esc(L.pieceDims(p)) + '</span><button class="btn sm" data-act="editShape" data-id="' + esc(p.id) + '">Edit shape</button></div></td>' :
+    '<td style="width:100px"><input data-b="p:' + p.id + ':len" value="' + esc(p.len) + '" inputmode="decimal" aria-label="Length in inches" style="text-align:right"></td>' +
+    '<td style="width:100px"><input data-b="p:' + p.id + ':wid" value="' + esc(p.wid) + '" inputmode="decimal" aria-label="Width in inches" style="text-align:right"></td>') +
+    '<td class="num" style="font-weight:700;width:80px" id="sf-' + esc(p.id) + '">' + f2(L.pieceSqft(p)) + (p.area || L.shapeInfo(p) ? '<div class="hint" style="margin:0;font-weight:400">exact shape</div>' : '') + '</td>' +
+    '<td style="min-width:170px"><select data-b="p:' + p.id + ':matId" aria-label="Material">' + matOptions(e, p.matId) + '</select></td>' +
+    '<td style="min-width:140px"><select data-b="p:' + p.id + ':edge" aria-label="Edge profile">' + EDGES.map(x => '<option' + (x === p.edge ? ' selected' : '') + ' value="' + x + '">' + (x === 'Eased' ? 'Eased (included)' : x) + '</option>').join('') + '</select></td>' +
+    '<td style="width:110px">' + (L.isExtraEdge(p) ? '<input data-b="p:' + p.id + ':edgeLf" value="' + esc(p.edgeLf) + '" inputmode="decimal" aria-label="Special edge, linear feet" placeholder="lin ft" style="text-align:right">' : '<span class="hint">—</span>') + '</td>' +
+    '<td style="width:44px"><button class="icon" aria-label="Remove ' + esc(p.name) + '" data-act="delPiece" data-id="' + esc(p.id) + '">' + trashSvg + '</button></td></tr>').join('');
+  const c = quick(e);
+  return '<datalist id="libmats">' + lib.map(m => '<option value="' + esc(m.name) + '">').join('') + '</datalist>' +
+    '<div class="row"><div class="sp" style="flex:1 1 360px"><h1>Review the pieces</h1><p class="hint" style="font-size:15px">Inches – fractions work (92 3/4). Every value can be changed; square feet update instantly.</p></div></div>' +
+    '<section style="display:flex;flex-direction:column;gap:12px"><div class="row"><h2 class="sp">Materials in this estimate</h2>' + (lib.length ? '<select data-act-change="addLibMat" aria-label="Add a saved material" style="width:auto;min-width:220px"><option value="">+ Add a saved material…</option>' + lib.map(m => '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>').join('') + '</select>' : '') + '<button class="btn" data-act="addMat">' + plusSvg + 'New material</button></div><div class="row" style="align-items:stretch">' + mats + '</div></section>' +
+    (e.pieces.some(p => p.warn) ? '<div class="note w"><b>Some pieces need checking.</b> Compare them with the drawing, fix any value, then press <b>Check ✓</b> to confirm.</div>' : '') +
+    '<section class="card" style="padding:0"><div class="row" style="padding:14px 16px;border-bottom:1px solid var(--line)"><h2 class="sp">Pieces (' + e.pieces.length + ')</h2><button class="btn" data-act="addPiece">' + plusSvg + 'Rectangle</button>' + ['L', 'U', 'angled'].map(t => '<button class="btn" data-act="addShape" data-t="' + t + '">' + plusSvg + L.SHAPES[t] + '</button>').join('') + '</div>' +
+    (e.pieces.length ? '<div class="scroll"><table class="pieces" style="min-width:1000px"><thead><tr><th style="padding-left:8px">Area name</th><th title="Pieces in the same area keep the vein in one direction">Area group</th><th>Length (in)</th><th>Width (in)</th><th class="num">Sq ft</th><th>Material</th><th>Edge profile</th><th>Special edge</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="empty">No pieces yet. Read a plan in step 2, or add a rectangle or shape.</div>') + '</section>' +
+    '<div class="g"><div class="card"><div class="kl">Pieces</div><div class="kpi">' + e.pieces.length + '</div></div><div class="card"><div class="kl">Total area</div><div class="kpi" id="k-sqft">' + f2(c.sqft) + ' sq ft</div></div><div class="card"><div class="kl">Special edge</div><div class="kpi" id="k-lf">' + (Math.round(c.edgeLf * 10) / 10) + ' lin ft</div></div></div>' +
+    navBtns(2, 4, 'Next: Cutting Form');
+}
+
+/* ---------- step 4: cutting form ---------- */
+function slabSvg(sl, Lw, Wh, margin, zoneIdx, title, dashed) {
+  const pad = 0;
+  const rects = sl.rects.map(r => {
+    const x = margin + r.x, y = margin + r.y, w = r.w, h = r.h, z = zoneIdx(r.item.zone), col = ZCOL[z % ZCOL.length];
+    const lab = r.item.label + (r.item.part ? ' (' + r.item.part + ')' : ''), dims = f2(Math.max(r.item.l, r.item.w)) + ' × ' + f2(Math.min(r.item.l, r.item.w));
+    const fs = Math.max(2.2, Math.min(4.6, h / 4.2, w / (Math.max(lab.length, dims.length) * 0.62)));
+    const k = r.item.cut || 0, shapeEl = k ? '<polygon points="' + [[x + k, y], [x + w - k, y], [x + w, y + k], [x + w, y + h - k], [x + w - k, y + h], [x + k, y + h], [x, y + h - k], [x, y + k]].map(q => q.join(',')).join(' ') + '" fill="' + col + '" fill-opacity=".18" stroke="' + col + '" stroke-width=".45"/><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="none" stroke="' + col + '" stroke-width=".25" stroke-dasharray="1 1"/>' : '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + col + '" fill-opacity=".18" stroke="' + col + '" stroke-width=".45"/>';
+    return '<g>' + shapeEl + (r.item.part ? '<line x1="' + (x + w) + '" y1="' + y + '" x2="' + (x + w) + '" y2="' + (y + h) + '" stroke="#B42318" stroke-width=".6" stroke-dasharray="1.6 1"/>' : '') +
+      '<text x="' + (x + w / 2) + '" y="' + (y + h / 2 - fs * 0.15) + '" text-anchor="middle" font-size="' + fs + '" font-weight="700" fill="#2B2B2B">' + esc(lab) + '</text><text x="' + (x + w / 2) + '" y="' + (y + h / 2 + fs * 1.05) + '" text-anchor="middle" font-size="' + fs * 0.85 + '" fill="#3D3D3D">' + esc(dims) + '"</text></g>';
+  }).join('');
+  return '<svg viewBox="' + (-pad) + ' ' + (-pad) + ' ' + (Lw + 2 * pad) + ' ' + (Wh + 2 * pad) + '" width="' + Math.round(Lw * 4.2) + '" role="img" aria-label="' + esc(title) + '"><rect x="0" y="0" width="' + Lw + '" height="' + Wh + '" fill="#E6E6E6" stroke="#8C8C8C" stroke-width=".5" ' + (dashed ? 'stroke-dasharray="2 1.2"' : '') + '/>' + (margin ? '<rect x="' + margin + '" y="' + margin + '" width="' + (Lw - 2 * margin) + '" height="' + (Wh - 2 * margin) + '" fill="none" stroke="#9A9A9A" stroke-width=".25" stroke-dasharray="1 1"/>' : '') + rects + '</svg>';
+}
+function stCutting(e) {
+  const c = L.calc(e, S.settings, Object.values(S.rem));
+  const cards = c.mats.map((mc, mi) => {
+    const m = mc.mat, n = mc.nest, zones = [...new Set(mc.pieces.map(L.zoneOf))], zi = z => zones.indexOf(z) + mi * 2;
+    const Lw = L.parseIn(m.L), Wh = L.parseIn(m.W);
+    const slabs = n.slabs.map((sl, i) => { const lo = L.largestLeftover(sl, n.kerf); return '<div class="slab"><div class="cap">Slab ' + (i + 1) + (lo && lo.w >= 12 && lo.h >= 12 ? '<span class="hint" style="margin:0">Largest leftover ' + f2(lo.w) + '″ × ' + f2(lo.h) + '″</span><button class="btn sm" data-act="saveLeft" data-m="' + esc(m.id) + '" data-w="' + f2(lo.w) + '" data-h="' + f2(lo.h) + '">Save as remnant</button>' : '') + '</div>' + slabSvg(sl, Lw, Wh, n.margin, zi, 'Slab ' + (i + 1) + ' of ' + (m.name || 'material')) + '</div>'; }).join('');
+    const rems = n.remnantUse.map(r => { const rr = S.rem[r.id] || {}; return '<div class="slab"><div class="cap">Remnant ' + esc(r.code) + ' · ' + f2(r.sqft) + ' sq ft × ' + M(r.rate) + (rr.status === 'reserved' && rr.reservedFor === e.id ? '<span class="tag b">Reserved for this estimate</span>' : '<button class="btn sm" data-act="reserve" data-id="' + esc(r.id) + '">Reserve it</button>') + '</div>' + slabSvg(r, r.L, r.W, r.margin, zi, 'Remnant ' + r.code, true) + '</div>'; }).join('');
+    return '<section class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row"><span class="sw" style="background:' + ZCOL[(mi * 2) % ZCOL.length] + '"></span><h2 class="sp">' + esc(m.name || 'Material ' + (mi + 1)) + '</h2><span class="tag">' + esc(TYPES[m.type] || '') + '</span><span class="tag">' + (m.veined ? 'Veins kept in one direction per area' : 'No veins – pieces may rotate') + '</span></div>' +
+      (n.warnings.length ? '<div class="note w">' + n.warnings.map(esc).join('<br>') + '</div>' : '') +
+      (mc.pieces.length ? '<div class="g3"><div><div class="kl">Area needed</div><div class="kpi" style="font-size:22px">' + f2(mc.sqft) + ' sq ft</div></div><div><div class="kl">New slabs (' + f2(Lw) + '″ × ' + f2(Wh) + '″)</div><div class="kpi" style="font-size:22px">' + n.slabCount + '</div></div><div><div class="kl">Slab use</div><div class="kpi" style="font-size:22px">' + Math.round(n.usage * 100) + '%</div></div>' + (n.remnantUse.length ? '<div><div class="kl">From remnants</div><div class="kpi" style="font-size:22px">' + n.remnantUse.length + '</div></div>' : '') + '</div>' +
+        '<p class="hint" style="margin:0">Best of ' + n.tried + ' arrangements tried · ' + f2(n.kerf) + '″ saw cut' + (n.margin ? ' · ' + f2(n.margin) + '″ edge trim' : '') + (n.seams ? ' · ' + n.seams + ' seam part(s), cut across the vein (red dashed line)' : '') + '</p>' +
+        '<div class="slabs">' + rems + slabs + '</div>' +
+        '<div class="row" style="border-top:1px solid #EFEFEF;padding-top:12px"><label class="f" style="display:flex;align-items:center;gap:10px">Slabs to charge<input style="width:100px" data-b="m:' + m.id + ':slabOverride" value="' + esc(m.slabOverride) + '" placeholder="' + n.slabCount + '" inputmode="numeric"></label><span class="hint" style="margin:0">Leave empty to use the app\'s count (' + n.slabCount + '). Change it if you know the pieces fit differently.</span></div>'
+        : '<p class="hint">No pieces use this material.</p>') + '</section>';
+  }).join('');
+  return '<div><h1>Cutting form</h1><p class="hint" style="font-size:15px">The app tries many arrangements and keeps the one with the fewest slabs, using your remnants first when that costs less.</p></div>' +
+    (c.unassigned.length ? '<div class="note w">' + c.unassigned.length + ' piece(s) have no material. Choose one in step 3.</div>' : '') + (cards || '<div class="empty">Add pieces and materials first.</div>') + navBtns(3, 5, 'Next: Pricing');
+}
+
+/* ---------- step 5: pricing ---------- */
+function stPricing(e) {
+  const c = L.calc(e, S.settings, Object.values(S.rem));
+  const lines = ['<div class="ln"><span>Fabrication</span><b>' + M(c.fab) + '</b><small>' + f2(c.sqft) + ' sq ft × ' + M(c.fabRate) + '</small></div>'];
+  c.mats.forEach(mc => {
+    if (mc.chargeSlabs) lines.push('<div class="ln"><span>' + esc(mc.mat.name || 'Material') + '</span><b>' + M(mc.slabCost) + '</b><small>' + mc.chargeSlabs + ' slab' + (mc.chargeSlabs > 1 ? 's' : '') + ' × ' + M(+mc.mat.price || 0) + (mc.chargeSlabs !== mc.autoSlabs ? ' (changed from ' + mc.autoSlabs + ')' : '') + '</small></div>');
+    mc.nest.remnantUse.forEach(r => lines.push('<div class="ln"><span>' + esc(mc.mat.name || 'Material') + ' – remnant ' + esc(r.code) + '</span><b>' + M(r.cost) + '</b><small>' + f2(r.sqft) + ' sq ft × ' + M(r.rate) + '</small></div>'));
+  });
+  if (c.edgeLf) lines.push('<div class="ln"><span>Special edge</span><b>' + M(c.edge) + '</b><small>' + (Math.round(c.edgeLf * 10) / 10) + ' lin ft × ' + M(c.edgeRate) + ' · ' + esc(e.pieces.filter(L.isExtraEdge).map(p => p.edge + ' (' + p.name + ')').join(', ')) + '</small></div>');
+  return '<div><h1>Pricing</h1><p class="hint" style="font-size:15px">Change any rate for this estimate – the total updates as you type. Defaults come from Settings.</p></div>' +
+    '<div class="row" style="align-items:flex-start;gap:20px"><aside style="flex:1 1 280px;display:flex;flex-direction:column;gap:14px"><section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Rates for this estimate</h2>' +
+    '<label class="f">Fabrication rate ($ / sq ft)' + inp('e:rates.fab', e.rates.fab, 'inputmode="decimal" data-live') + '</label>' +
+    '<label class="f">Special edge rate ($ / lin ft)' + inp('e:rates.edge', e.rates.edge, 'inputmode="decimal" data-live') + '<p class="hint">Eased edge is included at no charge.</p></label>' +
+    '<label class="f">GST (%)' + inp('e:rates.gst', e.rates.gst, 'inputmode="decimal" data-live') + '</label></section><div class="note ok">Sink and faucet cut-outs are included – no extra charge.</div></aside>' +
+    '<section class="card" style="flex:999 1 520px" id="breakdown"><h2>Price breakdown</h2>' + lines.join('') + '<div class="ln" style="border:0"><b>Subtotal</b><b>' + M(c.sub) + '</b></div><div class="ln"><span>GST (' + esc(c.gst) + '%)</span><span>' + M(c.tax) + '</span></div><div class="total"><span style="font-size:20px;font-weight:700">Total</span><b>' + M(c.total) + '</b></div></section></div>' +
+    '<section class="card row"><div class="sp" style="flex:1 1 300px"><h2>Ready to send?</h2><p class="hint" style="margin:0">The PDF has the Estimate and the Cutting Form, with your logo and terms.</p></div><button class="btn p big" data-act="pdf" data-id="' + esc(e.id) + '">Download PDF</button></section>' +
+    '<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:20px"><button class="btn" data-act="step" data-n="4">Back</button><button class="btn" data-act="close">Save &amp; close</button></div>';
+}
+
+/* ===================== remnants ===================== */
+const RST = { available: ['Available', 'b'], reserved: ['Reserved', 'w'], used: ['Used', ''], sold: ['Sold', ''] };
+function vRemnants() {
+  const q = (S.rq || '').toLowerCase(), f = S.rf || '';
+  const all = Object.values(S.rem), list = all.filter(r => (!f || r.status === f) && (!q || [r.code, r.material, r.fromJob].join(' ').toLowerCase().includes(q))).sort((a, b) => String(b.code).localeCompare(String(a.code), undefined, { numeric: true }));
+  const sq = r => L.parseIn(r.L) * L.parseIn(r.W) / 144;
+  const av = all.filter(r => r.status === 'available');
+  const rows = list.map(r => { const st = RST[r.status] || ['', '']; const ef = r.reservedFor && S.est[r.reservedFor]; return '<tr><td style="font-weight:700;padding-left:16px">' + esc(r.code) + '</td><td>' + esc(r.material) + '</td><td style="color:var(--mut)">' + esc(TYPES[r.type] || '') + (r.veined ? ' · veined' : '') + '</td><td class="num">' + f2(L.parseIn(r.L)) + ' × ' + f2(L.parseIn(r.W)) + '</td><td class="num">' + f2(sq(r)) + '</td><td class="num">' + (r.rate !== '' && r.rate != null ? M(+r.rate) : '—') + '</td><td style="color:var(--mut)">' + esc(r.fromJob || '') + '</td><td><span class="tag ' + st[1] + '">' + st[0] + (ef ? ' · ' + esc(ef.number) : '') + '</span></td><td class="num"><button class="btn sm" data-act="editRem" data-id="' + esc(r.id) + '">Edit</button> <button class="icon" style="display:inline-grid;vertical-align:middle" aria-label="Delete remnant ' + esc(r.code) + '" data-act="delRem" data-id="' + esc(r.id) + '">' + trashSvg + '</button></td></tr>'; }).join('');
+  return '<div class="row"><div class="sp" style="flex:1 1 300px"><h1>Remnants</h1><p class="hint" style="font-size:15px">Leftover stone from past jobs. New estimates use these first when it costs less than a new slab. Charged as sq ft used × the remnant\'s rate.</p></div><button class="btn p big" data-act="editRem">' + plusSvg + 'Add remnant</button></div>' +
+    '<div class="g"><div class="card"><div class="kl">Available</div><div class="kpi">' + av.length + '</div></div><div class="card"><div class="kl">Available area</div><div class="kpi">' + f2(av.reduce((a, r) => a + sq(r), 0)) + ' sq ft</div></div><div class="card"><div class="kl">Reserved</div><div class="kpi">' + all.filter(r => r.status === 'reserved').length + '</div></div></div>' +
+    '<section class="card" style="padding:0;overflow:hidden"><div class="row" style="padding:14px 16px;border-bottom:1px solid var(--line)"><input data-rq placeholder="Search by material, remnant # or job…" value="' + esc(S.rq || '') + '" aria-label="Search remnants" style="flex:1 1 260px"><select data-rf aria-label="Filter by status" style="width:180px"><option value="">All statuses</option>' + Object.entries(RST).map(([k, v]) => '<option value="' + k + '"' + (f === k ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></div>' +
+    (list.length ? '<div class="scroll"><table style="min-width:900px"><thead><tr><th style="padding-left:16px">Remnant #</th><th>Material</th><th>Type</th><th class="num">Size (in)</th><th class="num">Sq ft</th><th class="num">Rate / sq ft</th><th>From job</th><th>Status</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="empty">' + (all.length ? 'No remnants match.' : 'No remnants yet. Add one here, or save a leftover from a cutting form.') + '</div>') + '</section>';
+}
+function nextRemCode() { const n = S.settings.remSeq || 1; S.settings.remSeq = n + 1; persist('s'); return 'R-' + String(n).padStart(3, '0'); }
+function editRem(id, preset) {
+  const r = id ? S.rem[id] : Object.assign({ id: uid(), code: '', material: '', type: 'natural', veined: true, L: '', W: '', rate: S.settings.rates.remnant, status: 'available', fromJob: '', notes: '', reservedFor: '' }, preset || {});
+  const mats = [...new Set(S.settings.materials.map(m => m.name).concat(...Object.values(S.est).map(e => (e.materials || []).map(m => m.name))).filter(Boolean))];
+  const el = openModal('<h2>' + (id ? 'Edit remnant ' + esc(r.code) : 'Add remnant') + '</h2><form id="rf" style="display:flex;flex-direction:column;gap:12px"><datalist id="rmats">' + mats.map(m => '<option value="' + esc(m) + '">').join('') + '</datalist>' +
+    '<div class="g" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label class="f">Remnant #<input name="code" value="' + esc(r.code) + '" placeholder="Automatic"></label><label class="f">Status<select name="status">' + Object.entries(RST).map(([k, v]) => '<option value="' + k + '"' + (r.status === k ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></label></div>' +
+    '<label class="f">Material (same name as on estimates)<input name="material" list="rmats" value="' + esc(r.material) + '" required></label>' +
+    '<div class="g" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label class="f">Stone type<select name="type">' + Object.entries(TYPES).map(([k, v]) => '<option value="' + k + '"' + (r.type === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label><label class="f">Veining<select name="veined"><option value="1"' + (r.veined ? ' selected' : '') + '>Has veins</option><option value=""' + (!r.veined ? ' selected' : '') + '>No veins</option></select></label>' +
+    '<label class="f">Length (in)<input name="rlen" value="' + esc(r.L) + '" required inputmode="decimal"></label><label class="f">Width (in)<input name="rwid" value="' + esc(r.W) + '" required inputmode="decimal"></label>' +
+    '<label class="f">Rate ($ / sq ft)<input name="rate" value="' + esc(r.rate) + '" inputmode="decimal"></label><label class="f">From job<input name="fromJob" value="' + esc(r.fromJob) + '"></label></div>' +
+    '<label class="f">Notes<textarea name="notes" rows="2">' + esc(r.notes || '') + '</textarea></label><div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x="no">Cancel</button><button class="btn p">Save remnant</button></div></form>');
+  el.querySelector('#rf').addEventListener('submit', ev => {
+    ev.preventDefault(); const fd = new FormData(ev.target);
+    ['code', 'status', 'material', 'type', 'rate', 'fromJob', 'notes'].forEach(k => r[k] = String(fd.get(k) || '').trim()); r.L = String(fd.get('rlen') || '').trim(); r.W = String(fd.get('rwid') || '').trim();
+    r.veined = !!fd.get('veined'); r.L = L.parseIn(r.L) ? f2(L.parseIn(r.L)) : r.L; r.W = L.parseIn(r.W) ? f2(L.parseIn(r.W)) : r.W;
+    if (!r.code) r.code = nextRemCode();
+    if (r.status !== 'reserved') r.reservedFor = '';
+    S.rem[r.id] = r; persist('r', r.id); closeModal(); render(); toast('Remnant ' + r.code + ' saved.');
+  });
+  el.addEventListener('click', ev => { if (ev.target.closest('[data-x="no"]') || ev.target === el) closeModal(); });
+}
+
+/* ===================== settings ===================== */
+function vSetup() {
+  const s = S.settings, c = s.company, b = (k, v, a) => '<input data-b="s:' + k + '" value="' + esc(v == null ? '' : v) + '" ' + (a || '') + '>';
+  const lib = s.materials.map(m => '<tr><td style="min-width:200px"><input data-b="l:' + m.id + ':name" value="' + esc(m.name) + '" aria-label="Material name"></td><td style="min-width:160px"><select data-b="l:' + m.id + ':type" aria-label="Stone type">' + Object.entries(TYPES).map(([k, v]) => '<option value="' + k + '"' + (m.type === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></td><td style="min-width:120px"><select data-b="l:' + m.id + ':veined" data-bool aria-label="Veining"><option value="1"' + (m.veined ? ' selected' : '') + '>Has veins</option><option value=""' + (!m.veined ? ' selected' : '') + '>No veins</option></select></td><td style="width:90px"><input data-b="l:' + m.id + ':L" value="' + esc(m.L) + '" aria-label="Slab length"></td><td style="width:90px"><input data-b="l:' + m.id + ':W" value="' + esc(m.W) + '" aria-label="Slab width"></td><td style="width:110px"><input data-b="l:' + m.id + ':price" value="' + esc(m.price) + '" aria-label="Price per slab"></td><td><button class="icon" aria-label="Remove ' + esc(m.name) + '" data-act="delLib" data-id="' + esc(m.id) + '">' + trashSvg + '</button></td></tr>').join('');
+  return '<div><h1>Settings</h1><p class="hint" style="font-size:15px">Set these once. They fill every new estimate and can still be changed per estimate. Changes save automatically.</p></div>' +
+    '<section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Company logo</h2><div class="row" style="align-items:stretch"><label class="drop" for="logo" style="flex:1 1 300px;flex-direction:column;justify-content:center;text-align:center"><b>Drag your logo here, or browse</b><span class="hint" style="margin:0">PNG, JPG or SVG · a transparent background looks best</span><input id="logo" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hide"></label><div style="display:flex;flex-direction:column;gap:8px"><span class="kl">On your estimates</span><div class="logoBox" style="width:200px;height:100px">' + (s.logo ? '<img src="' + esc(s.logo) + '" alt="Your logo">' : 'No logo yet') + '</div>' + (s.logo ? '<button class="btn sm danger" data-act="rmLogo">Remove logo</button>' : '') + '</div></div></section>' +
+    '<section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Company details</h2><div class="g"><label class="f">Company name' + b('company.name', c.name) + '</label><label class="f">Sales phone' + b('company.phone1', c.phone1) + '</label><label class="f">Office phone' + b('company.phone2', c.phone2) + '</label><label class="f">Email' + b('company.email', c.email, 'type="email"') + '</label><label class="f">Website' + b('company.web', c.web) + '</label><label class="f">GST number' + b('company.gstNo', c.gstNo) + '</label></div><label class="f">Address' + b('company.address', c.address) + '</label></section>' +
+    '<section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Pricing defaults</h2><div class="g"><label class="f">Fabrication rate ($ / sq ft)' + b('rates.fab', s.rates.fab, 'inputmode="decimal"') + '</label><label class="f">Special edge rate ($ / lin ft)' + b('rates.edge', s.rates.edge, 'inputmode="decimal"') + '<p class="hint">Eased edge is always included.</p></label><label class="f">GST (%)' + b('rates.gst', s.rates.gst, 'inputmode="decimal"') + '</label><label class="f">Default remnant rate ($ / sq ft)' + b('rates.remnant', s.rates.remnant, 'inputmode="decimal" placeholder="Set your rate"') + '</label></div></section>' +
+    '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Cutting rules</h2><div class="g"><label class="f">Saw cut between pieces (in)' + b('cut.kerf', s.cut.kerf, 'inputmode="decimal"') + '</label><label class="f">Edge trim – natural stone (in)' + b('cut.margin', s.cut.margin, 'inputmode="decimal"') + '<p class="hint">Quartz and solid surface: no trim.</p></label></div><label class="chk"><input type="checkbox" data-b="s:cut.useRemnants" ' + (s.cut.useRemnants !== false ? 'checked' : '') + '>Check remnants before using a new slab</label><p class="hint" style="margin:0">Veined stone: pieces in the same area group (kitchen, each bathroom…) keep the vein in one direction; seams are cut across the vein.</p></section>' +
+    '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Estimate numbering</h2><label class="chk"><input type="checkbox" data-b="s:num.auto" data-rr ' + (s.num.auto ? 'checked' : '') + '>Suggest the next number automatically</label>' + (s.num.auto ? '<div class="g3"><label class="f">Prefix (optional)' + b('num.prefix', s.num.prefix, 'placeholder="e.g. WPS-"') + '</label><label class="f">Next number' + b('num.next', s.num.next, 'inputmode="numeric"') + '</label><label class="f">Suffix (optional)' + b('num.suffix', s.num.suffix) + '</label></div>' : '<p class="hint" style="margin:0">The Estimate # starts empty – type any number or format.</p>') + '<label class="chk"><input type="checkbox" data-b="s:num.warnDup" ' + (s.num.warnDup ? 'checked' : '') + '>Warn me if a number is already used</label><p class="hint" style="margin:0">The number can always be edited on each estimate.</p></section>' +
+    '<section class="card" style="padding:0"><div class="row" style="padding:16px 20px"><div class="sp"><h2>My materials</h2><p class="hint" style="margin:0">Saved stones you can add to any estimate in one click.</p></div><button class="btn" data-act="addLib">' + plusSvg + 'Add material</button></div>' + (s.materials.length ? '<div class="scroll"><table class="pieces" style="min-width:760px"><thead><tr><th style="padding-left:8px">Name</th><th>Stone type</th><th>Veining</th><th>Slab L (in)</th><th>Slab W (in)</th><th>Price / slab</th><th></th></tr></thead><tbody>' + lib + '</tbody></table></div>' : '<div class="empty" style="padding:20px">No saved materials yet.</div>') + '</section>' +
+    '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Terms &amp; conditions</h2><label class="hide" for="terms">Terms and conditions</label><textarea id="terms" data-b="s:terms" rows="8">' + esc(s.terms) + '</textarea></section>' +
+    '<section class="card row"><div class="sp" style="flex:1 1 300px"><h2>Backup</h2><p class="hint" style="margin:0">Download all estimates, remnants and settings as one file, or restore from a backup.</p></div><button class="btn" data-act="backup">Download backup</button><label class="btn" for="restore">Restore backup<input id="restore" type="file" accept=".json,application/json" class="hide"></label></section>';
+}
+
+/* ===================== events ===================== */
+function touch() { const e = S.est[S.cur]; if (e) { e.updated = Date.now(); persist('e', e.id); } }
+function bindTarget(b) {
+  const [scope, a, c] = b.split(':');
+  if (scope === 'e') return { obj: S.est[S.cur], path: a, save: touch };
+  if (scope === 's') return { obj: S.settings, path: a, save: () => persist('s') };
+  if (scope === 'p') return { obj: S.est[S.cur].pieces.find(x => x.id === a), path: c, save: touch };
+  if (scope === 'm') return { obj: S.est[S.cur].materials.find(x => x.id === a), path: c, save: touch };
+  if (scope === 'l') return { obj: S.settings.materials.find(x => x.id === a), path: c, save: () => persist('s') };
+}
+function applyInput(el) {
+  const t = bindTarget(el.dataset.b); if (!t || !t.obj) return;
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (el.hasAttribute('data-bool')) v = !!el.value;
+  setP(t.obj, t.path, v);
+  if (el.dataset.b.startsWith('p:') && /:(len|wid)$/.test(el.dataset.b)) { const p = t.obj; p.area = ''; }
+  t.save();
+}
+document.addEventListener('input', ev => {
+  const el = ev.target;
+  if (el.matches('[data-q]')) { S.q = el.value; const pos = el.selectionStart; render(); const n = $('[data-q]'); n.focus(); n.setSelectionRange(pos, pos); return; }
+  if (el.matches('[data-rq]')) { S.rq = el.value; const pos = el.selectionStart; render(); const n = $('[data-rq]'); n.focus(); n.setSelectionRange(pos, pos); return; }
+  if (el.matches('[data-fname]')) { S.plan.found[+el.dataset.fname].name = el.value; return; }
+  if (!el.dataset.b || el.tagName === 'SELECT' || el.type === 'checkbox') return;
+  applyInput(el);
+  if (el.dataset.b.startsWith('p:')) liveStats();
+  if (el.hasAttribute('data-live')) liveBreakdown();
+  if (el.dataset.b === 'e:customer.name' || el.dataset.b === 'e:customer.company' || el.dataset.b === 'e:number') { $('#stepbar').innerHTML = stepBar(); }
+  if (el.dataset.b.startsWith('s:company.name')) brand();
+});
+function quick(e) { return { sqft: e.pieces.reduce((a, p) => a + L.pieceSqft(p), 0), edgeLf: e.pieces.filter(L.isExtraEdge).reduce((a, p) => a + (L.parseIn(p.edgeLf) || 0), 0) }; }
+function liveStats() {
+  const e = S.est[S.cur]; if (!e) return;
+  e.pieces.forEach(p => { const c = document.getElementById('sf-' + p.id); if (c && !p.area && !L.shapeInfo(p)) c.textContent = f2(L.pieceSqft(p)); });
+  const c = quick(e); const a = $('#k-sqft'), b = $('#k-lf');
+  if (a) a.textContent = f2(c.sqft) + ' sq ft'; if (b) b.textContent = (Math.round(c.edgeLf * 10) / 10) + ' lin ft';
+}
+let liveT = null;
+function liveBreakdown() { clearTimeout(liveT); liveT = setTimeout(() => { const y = scrollY; const a = document.activeElement && document.activeElement.dataset.b; render(); if (a) { const n = document.querySelector('[data-b="' + a + '"]'); if (n) { n.focus(); const v = n.value.length; try { n.setSelectionRange(v, v); } catch (er) { } } } scrollTo(0, y); }, 350); }
+document.addEventListener('change', async ev => {
+  const el = ev.target;
+  if (el.id === 'file' || el.id === 'cam') { onFile(el.files[0]); el.value = ''; return; }
+  if (el.id === 'logo') { setLogo(el.files[0]); el.value = ''; return; }
+  if (el.id === 'restore') { restore(el.files[0]); el.value = ''; return; }
+  if (el.matches('[data-rf]')) { S.rf = el.value; render(); return; }
+  if (el.matches('[data-found]')) { S.plan.found[+el.dataset.found].sel = el.checked; return; }
+  if (el.matches('[data-plan]')) { S.plan[el.dataset.plan] = el.value; refreshFound(); render(); return; }
+  if (el.matches('[data-act-change="addLibMat"]')) { const lib = S.settings.materials.find(m => m.id === el.value); if (lib) { S.est[S.cur].materials.push(newMaterialFrom(lib)); touch(); render(); } return; }
+  if (!el.dataset.b) return;
+  if (el.tagName === 'SELECT' || el.type === 'checkbox') { applyInput(el); if (el.dataset.b.startsWith('s:') && !el.hasAttribute('data-rr')) return; const y = scrollY; render(); scrollTo(0, y); return; }
+  if (el.hasAttribute('data-rr-blur')) { const y = scrollY; setTimeout(() => { if (!document.activeElement || !document.activeElement.dataset.b || !document.activeElement.closest('#app')) { render(); scrollTo(0, y); } else { $('#stepbar').innerHTML = S.view === 'estimate' ? stepBar() : ''; } }, 0); }
+});
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act, id = b.dataset.id, e = S.est[S.cur];
+  if (a === 'new') newEstimate();
+  else if (a === 'open') { S.cur = id; S.step = 1; S.plan = null; go('estimate'); }
+  else if (a === 'close') { await flush(); S.cur = null; go('estimates'); }
+  else if (a === 'step') { S.step = +b.dataset.n; render(); scrollTo(0, 0); }
+  else if (a === 'dup') { const src = S.est[id], nid = uid(), c = clone(src); c.id = nid; c.created = c.updated = Date.now(); c.date = today(); c.number = S.settings.num.auto ? (S.settings.num.prefix || '') + S.settings.num.next + (S.settings.num.suffix || '') : (src.number ? src.number + '-copy' : ''); if (S.settings.num.auto) { S.settings.num.next = (+S.settings.num.next || 0) + 1; persist('s'); } S.est[nid] = c; persist('e', nid); render(); toast('Duplicated as ' + (c.number || 'a new estimate') + '.'); }
+  else if (a === 'delEst') { const x = S.est[id]; if (await ask('Delete estimate?', 'Estimate ' + (x.number || '') + ' for ' + custName(x) + ' will be deleted. This can\'t be undone.', 'Delete', true)) { Object.values(S.rem).forEach(r => { if (r.reservedFor === id) { r.status = 'available'; r.reservedFor = ''; persist('r', r.id); } }); delete S.est[id]; persist('e', id); render(); } }
+  else if (a === 'pdf') makePdf(S.est[id]);
+  else if (a === 'tool') { S.plan.tool = b.dataset.t; S.plan.pts = []; render(); }
+  else if (a === 'undoPt') { S.plan.pts.pop(); drawViewer(); }
+  else if (a === 'finishPoly') finishPoly();
+  else if (a === 'zoom') { VZ = Math.max(.5, Math.min(4, VZ * (b.dataset.d > 0 ? 1.4 : 1 / 1.4))); mountViewer(); }
+  else if (a === 'pdfPage') { S.plan.page += +b.dataset.d; await renderPdfPage(); VZ = 1; render(); }
+  else if (a === 'readHand') readHand();
+  else if (a === 'cam') { ev.preventDefault(); const c = $('#cam'); if (c) c.click(); }
+  else if (a === 'addShape') shapeModal(null, b.dataset.t);
+  else if (a === 'editShape') shapeModal(id);
+  else if (a === 'addFound') { const sel = S.plan.found.filter(f => f.sel); sel.forEach(f => e.pieces.push({ id: uid(), name: f.name, zone: '', len: f2(f.len), wid: f2(f.wid), area: f.isRect ? '' : f2(f.sqft), matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: false })); touch(); if (sel.length) { S.step = 3; render(); toast(sel.length + ' piece(s) added. Check them below.'); } else toast('Select at least one piece.'); }
+  else if (a === 'addPiece') { e.pieces.push({ id: uid(), name: 'Piece ' + (e.pieces.length + 1), zone: '', len: '', wid: '', area: '', matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: false }); touch(); render(); const ins = document.querySelectorAll('[data-b$=":name"]'); if (ins.length) { const n = ins[ins.length - 1]; n.focus(); n.select(); } }
+  else if (a === 'delPiece') { e.pieces = e.pieces.filter(p => p.id !== id); if (S.plan && S.plan.shapes) S.plan.shapes = S.plan.shapes.filter(s => s.pieceId !== id); touch(); render(); }
+  else if (a === 'okWarn') { const p = e.pieces.find(x => x.id === id); if (p) { p.warn = false; touch(); render(); } }
+  else if (a === 'addMat') { e.materials.push(newMaterialFrom(null)); touch(); render(); }
+  else if (a === 'delMat') { const used = e.pieces.filter(p => p.matId === id).length; if (used && !(await ask('Remove material?', used + ' piece(s) use this material. They will need a new material.', 'Remove', true))) return; e.materials = e.materials.filter(m => m.id !== id); e.pieces.forEach(p => { if (p.matId === id) p.matId = (e.materials[0] || {}).id || ''; }); touch(); render(); }
+  else if (a === 'saveLib') { const m = e.materials.find(x => x.id === id); if (!m || !m.name) { toast('Give the material a name first.'); return; } const lib = S.settings.materials, ex = lib.find(x => x.name.trim().toLowerCase() === m.name.trim().toLowerCase()); const data = { name: m.name, type: m.type, veined: m.veined, L: m.L, W: m.W, price: m.price }; if (ex) Object.assign(ex, data); else lib.push(Object.assign({ id: uid() }, data)); persist('s'); toast(m.name + ' saved to My materials.'); render(); }
+  else if (a === 'saveLeft') { const m = e.materials.find(x => x.id === b.dataset.m); editRem(null, { material: m.name, type: m.type, veined: m.veined, L: b.dataset.w, W: b.dataset.h, fromJob: e.number || '' }); }
+  else if (a === 'reserve') { const r = S.rem[id]; if (r) { r.status = 'reserved'; r.reservedFor = S.cur; persist('r', id); render(); toast(r.code + ' reserved for this estimate.'); } }
+  else if (a === 'editRem') editRem(id);
+  else if (a === 'delRem') { const r = S.rem[id]; if (await ask('Delete remnant?', 'Remnant ' + r.code + ' will be removed from your inventory.', 'Delete', true)) { delete S.rem[id]; persist('r', id); render(); } }
+  else if (a === 'addLib') { S.settings.materials.push({ id: uid(), name: '', type: 'natural', veined: true, L: 126, W: 63, price: '' }); persist('s'); render(); }
+  else if (a === 'delLib') { S.settings.materials = S.settings.materials.filter(m => m.id !== id); persist('s'); render(); }
+  else if (a === 'rmLogo') { S.settings.logo = ''; persist('s'); render(); }
+  else if (a === 'backup') saveFile('Slab Estimator backup ' + today() + '.json', JSON.stringify({ app: 'slab-estimator', v: 1, settings: S.settings, est: S.est, rem: S.rem }, null, 1));
+});
+document.addEventListener('submit', ev => {
+  if (ev.target.id !== 'qe') return;
+  ev.preventDefault(); const e = S.est[S.cur];
+  const n = $('#qn').value.trim(), l = L.parseIn($('#ql').value), w = L.parseIn($('#qw').value);
+  if (!l || !w) { toast('Type the length and width in inches.'); return; }
+  e.pieces.push({ id: uid(), name: n || 'Piece ' + (e.pieces.length + 1), zone: '', len: f2(Math.max(l, w)), wid: f2(Math.min(l, w)), area: '', matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: false });
+  touch(); render(); toast((n || 'Piece') + ' added.'); const q = $('#qn'); if (q) q.focus();
+});
+const drop = ev => { const d = ev.target.closest && ev.target.closest('.drop'); if (!d) return; ev.preventDefault(); d.classList.toggle('over', ev.type === 'dragover'); if (ev.type === 'drop') { const f = ev.dataTransfer.files[0]; if (d.id === 'drop') onFile(f); else setLogo(f); } };
+['dragover', 'dragleave', 'drop'].forEach(t => document.addEventListener(t, drop));
+window.addEventListener('resize', () => { if (S.view === 'estimate' && S.step === 2) mountViewer(); });
+
+async function setLogo(file) {
+  if (!file) return;
+  try {
+    const url = URL.createObjectURL(file), img = new Image();
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = url; });
+    const w = img.naturalWidth || 400, h = img.naturalHeight || 200, k = Math.min(1, 480 / w, 240 / h);
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    let data = c.toDataURL('image/png'); if (data.length > 180000) data = c.toDataURL('image/jpeg', .9);
+    S.settings.logo = data; persist('s'); render(); toast('Logo saved. It now appears on your estimates.');
+  } catch (er) { toast('That image could not be opened. Try a PNG or JPG.'); }
+}
+async function saveFile(name, data) {
+  const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+  if (!dl) { toast('Downloads aren\'t available in this view. Open the app on claude.ai in a browser.'); return false; }
+  try { await dl.save({ filename: name, data }); return true; }
+  catch (er) { if (er && er.code !== 'declined') toast(er.code === 'host_unavailable' ? 'This app can\'t save files here – open it in a browser.' : er.code === 'rate_limited' ? 'A download is already waiting for you.' : 'The file could not be saved.'); return false; }
+}
+async function restore(file) {
+  if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (d.app !== 'slab-estimator') throw 0;
+    if (!(await ask('Restore backup?', 'This adds the ' + Object.keys(d.est || {}).length + ' estimate(s) and ' + Object.keys(d.rem || {}).length + ' remnant(s) from the backup and replaces your settings. Estimates with the same ID are overwritten.', 'Restore'))) return;
+    S.settings = merge(defaults(), d.settings || {}); persist('s');
+    Object.entries(d.est || {}).forEach(([k, v]) => { S.est[k] = v; persist('e', k); });
+    Object.entries(d.rem || {}).forEach(([k, v]) => { S.rem[k] = v; persist('r', k); });
+    render(); toast('Backup restored.');
+  } catch (er) { toast('That file is not a Slab Estimator backup.'); }
+}
+
+/* ===================== PDF ===================== */
+async function makePdf(e) {
+  if (!e) return;
+  toast('Preparing the PDF…');
+  try { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); }
+  catch (er) { toast('The PDF tool could not load. Check your connection and try again.'); return; }
+  const { jsPDF } = window.jspdf, s = S.settings, co = s.company, c = L.calc(e, s, Object.values(S.rem));
+  const doc = new jsPDF({ unit: 'pt', format: 'letter' }), W = 612, H = 792, X = 44;
+  const ink = [43, 43, 43], mut = [94, 94, 94], blue = [44, 122, 158];
+  const T = (t, x, y, o) => doc.text(String(t == null ? '' : t), x, y, o || {});
+  const font = (sz, st, col) => { doc.setFont('helvetica', st || 'normal'); doc.setFontSize(sz); doc.setTextColor(...(col || ink)); };
+  let y = 44, lx = X;
+  if (s.logo) { try { const p = doc.getImageProperties(s.logo); const k = Math.min(120 / p.width, 56 / p.height); doc.addImage(s.logo, s.logo.startsWith('data:image/png') ? 'PNG' : 'JPEG', X, y, p.width * k, p.height * k); lx = X + p.width * k + 12; } catch (er) { /* skip logo */ } }
+  font(13, 'bold'); T(co.name, lx, y + 12);
+  font(8.5, 'normal', mut); [co.address, [co.phone1 && 'Sales ' + co.phone1, co.phone2 && 'Office ' + co.phone2].filter(Boolean).join(' · '), [co.email, co.web].filter(Boolean).join(' · '), co.gstNo ? 'GST # ' + co.gstNo : ''].filter(Boolean).forEach((l, i) => T(l, lx, y + 25 + i * 11));
+  font(22, 'bold'); T('ESTIMATE', W - X, y + 14, { align: 'right' });
+  font(9.5, 'normal'); T('#' + (e.number || '—'), W - X, y + 30, { align: 'right' }); T('Date: ' + fmtDate(e.date), W - X, y + 42, { align: 'right' }); T('Valid until: ' + fmtDate(addDays(e.date, e.validDays || 30)), W - X, y + 54, { align: 'right' });
+  if (e.installDate) T('Installation: ' + fmtDate(e.installDate), W - X, y + 66, { align: 'right' });
+  y = 124; doc.setDrawColor(...ink); doc.setLineWidth(1.2); doc.line(X, y, W - X, y);
+  const cu = e.customer, site = e.sameSite ? null : e.site, colW = (W - 2 * X) / 3;
+  const block = (title, lines, x) => { font(7.5, 'bold', mut); T(title.toUpperCase(), x, y + 18); font(9.5, 'normal'); lines.filter(Boolean).forEach((l, i) => { if (i === 0) doc.setFont('helvetica', 'bold'); else doc.setFont('helvetica', 'normal'); T(doc.splitTextToSize(l, colW - 10)[0], x, y + 32 + i * 12); }); };
+  block('Prepared for', [cu.company || cu.name, cu.company ? cu.name : '', cu.phone, cu.email], X);
+  block('Billing address', [cu.street, [cu.city, cu.prov, cu.postal].filter(Boolean).join(', ')], X + colW);
+  block('Project address', site ? [site.street, [site.city, site.prov, site.postal].filter(Boolean).join(', '), e.projectType] : ['Same as billing', e.projectType], X + 2 * colW);
+  y += 92;
+  /* pieces table */
+  const cols = [X, X + 170, X + 330, X + 420, W - X];
+  font(7.5, 'bold', mut); ['AREA', 'MATERIAL', 'SIZE (IN)', 'EDGE', 'SQ FT'].forEach((h, i) => T(h, i === 4 ? cols[4] : i === 2 ? cols[3] - 10 : cols[i], y, i === 4 || i === 2 ? { align: 'right' } : {}));
+  y += 6; doc.setLineWidth(1); doc.line(X, y, W - X, y); y += 14;
+  const matName = id => (e.materials.find(m => m.id === id) || {}).name || '';
+  const newPage = () => { doc.addPage('letter', 'portrait'); y = 50; };
+  e.pieces.forEach(p => {
+    if (y > H - 120) newPage();
+    font(9, 'normal'); T(doc.splitTextToSize(p.name || '', 160)[0], cols[0], y); T(doc.splitTextToSize(matName(p.matId), 105)[0], cols[1], y);
+    const si = L.shapeInfo(p); T(si ? L.SHAPES[p.shape.type] + ' ' + L.fmtIn(si.len) + ' × ' + L.fmtIn(si.wid) : f2(L.parseIn(p.len)) + ' × ' + f2(L.parseIn(p.wid)), cols[3] - 10, y, { align: 'right' }); T(p.edge || 'Eased', cols[3], y); T(f2(L.pieceSqft(p)), cols[4], y, { align: 'right' });
+    doc.setDrawColor(214, 214, 214); doc.setLineWidth(.5); doc.line(X, y + 6, W - X, y + 6); y += 18;
+  });
+  font(9, 'bold'); T('Total area', X, y); T(f2(c.sqft) + ' sq ft', W - X, y, { align: 'right' }); y += 26;
+  if (y > H - 200) newPage();
+  /* breakdown */
+  const bx = W - X - 250, lines = [['Fabrication (' + f2(c.sqft) + ' sq ft × ' + M(c.fabRate) + ')', c.fab]];
+  c.mats.forEach(mc => { if (mc.chargeSlabs) lines.push([(mc.mat.name || 'Material') + ' – ' + mc.chargeSlabs + ' slab' + (mc.chargeSlabs > 1 ? 's' : '') + ' × ' + M(+mc.mat.price || 0), mc.slabCost]); mc.nest.remnantUse.forEach(r => lines.push([(mc.mat.name || 'Material') + ' – ' + f2(r.sqft) + ' sq ft × ' + M(r.rate), r.cost])); });
+  if (c.edgeLf) lines.push(['Special edge – ' + (Math.round(c.edgeLf * 10) / 10) + ' lin ft × ' + M(c.edgeRate), c.edge]);
+  const by0 = y;
+  font(8.5, 'normal');
+  lines.forEach(([t, v]) => { const tl = doc.splitTextToSize(t, 180); T(tl, bx, y); T(M(v), W - X, y, { align: 'right' }); y += 12 * tl.length + 3; });
+  doc.setDrawColor(214, 214, 214); doc.line(bx, y - 4, W - X, y - 4); y += 8;
+  font(9.5, 'bold'); T('Subtotal', bx, y); T(M(c.sub), W - X, y, { align: 'right' }); y += 14;
+  font(9.5, 'normal'); T('GST (' + c.gst + '%)', bx, y); T(M(c.tax), W - X, y, { align: 'right' }); y += 10;
+  doc.setDrawColor(...ink); doc.setLineWidth(1.2); doc.line(bx, y, W - X, y); y += 20;
+  font(12, 'bold'); T('TOTAL', bx, y); font(17, 'bold', blue); T(M(c.total), W - X, y + 1, { align: 'right' });
+  /* left column: included & notes */
+  let ly = by0; font(7.5, 'bold', mut); T('INCLUDED', X, ly); ly += 12; font(8.5, 'normal');
+  const inc = doc.splitTextToSize('Template, fabrication, delivery & installation · Eased edge · Sink and faucet cut-outs', 220); T(inc, X, ly); ly += inc.length * 11 + 10;
+  if (e.notes) { font(7.5, 'bold', mut); T('NOTES', X, ly); ly += 12; font(8.5, 'normal'); const nl = doc.splitTextToSize(e.notes, 220); T(nl, X, ly); ly += nl.length * 11; }
+  y = Math.max(y, ly) + 30;
+  /* terms */
+  font(7.5, 'bold', mut); if (y > H - 80) newPage(); T('TERMS & CONDITIONS', X, y); y += 11;
+  font(7.5, 'normal', [61, 61, 61]); doc.splitTextToSize(s.terms || '', W - 2 * X).forEach(l => { if (y > H - 70) newPage(); T(l, X, y); y += 9.5; });
+  y += 34; if (y > H - 40) { newPage(); y += 30; }
+  doc.setDrawColor(...ink); doc.setLineWidth(.8); doc.line(X, y, X + 300, y); doc.line(X + 340, y, W - X, y);
+  font(8, 'normal', mut); T('Customer signature', X, y + 11); T('Date', X + 340, y + 11);
+  /* cutting form pages */
+  const LW = 792, LH = 612;
+  const header = () => { doc.addPage('letter', 'landscape'); font(15, 'bold'); T('CUTTING FORM', X, 46); font(9, 'normal', mut); T(custName(e) + ' · Estimate #' + (e.number || '—') + ' · ' + fmtDate(e.date), LW - X, 46, { align: 'right' }); doc.setDrawColor(...ink); doc.setLineWidth(1.2); doc.line(X, 56, LW - X, 56); return 80; };
+  let cy = header();
+  const drawSlab = (sl, Lw, Wh, margin, x0, y0, sc, title, dashed) => {
+    font(8, 'bold', mut); T(title, x0, y0 - 6);
+    doc.setFillColor(230, 230, 230); doc.setDrawColor(140, 140, 140); doc.setLineWidth(.6);
+    if (dashed) doc.setLineDashPattern([3, 2], 0); doc.rect(x0, y0, Lw * sc, Wh * sc, 'FD'); doc.setLineDashPattern([], 0);
+    sl.rects.forEach(r => {
+      const x = x0 + (margin + r.x) * sc, yy = y0 + (margin + r.y) * sc, w = r.w * sc, h = r.h * sc;
+      doc.setFillColor(255, 255, 255); doc.setDrawColor(43, 43, 43); doc.setLineWidth(.8); doc.rect(x, yy, w, h, 'FD');
+      if (r.item.part) { doc.setDrawColor(180, 35, 24); doc.setLineDashPattern([2, 1.5], 0); doc.line(x + w, yy, x + w, yy + h); doc.setLineDashPattern([], 0); }
+      const lab = r.item.label + (r.item.part ? ' (' + r.item.part + ')' : ''), dims = f2(Math.max(r.item.l, r.item.w)) + '" × ' + f2(Math.min(r.item.l, r.item.w)) + '"';
+      const fs = Math.max(5, Math.min(9, h / 3.2, w / (Math.max(lab.length, dims.length) * 0.55)));
+      font(fs, 'bold'); T(lab, x + w / 2, yy + h / 2 - 1, { align: 'center' }); font(fs * .85, 'normal'); T(dims, x + w / 2, yy + h / 2 + fs, { align: 'center' });
+    });
+  };
+  c.mats.forEach(mc => {
+    const m = mc.mat, n = mc.nest; if (!mc.pieces.length) return;
+    const Lw = L.parseIn(m.L), Wh = L.parseIn(m.W);
+    const items = n.remnantUse.map(r => ({ sl: r, Lw: r.L, Wh: r.W, mg: r.margin, t: 'Remnant ' + r.code, d: true })).concat(n.slabs.map((sl, i) => ({ sl, Lw, Wh, mg: n.margin, t: 'Slab ' + (i + 1), d: false })));
+    if (cy > LH - 160) cy = header();
+    font(11, 'bold'); T(m.name || 'Material', X, cy); font(8.5, 'normal', mut); T(n.slabCount + ' slab(s) ' + f2(Lw) + '" × ' + f2(Wh) + '"' + (n.remnantUse.length ? ' + ' + n.remnantUse.length + ' remnant(s)' : '') + ' · ' + (m.veined ? 'veins in one direction per area' : 'no veins'), X + doc.getTextWidth(m.name || 'Material') * 11 / 8.5 + 10, cy); cy += 22;
+    const sc = Math.min(330 / Math.max(Lw, 1), 2.6);
+    let cx = X, rowH = 0;
+    items.forEach(it => {
+      const w = it.Lw * sc, h = it.Wh * sc;
+      if (cx + w > LW - X + 1) { cx = X; cy += rowH + 26; rowH = 0; }
+      if (cy + h > LH - 40) { cy = header() + 10; cx = X; rowH = 0; }
+      drawSlab(it.sl, it.Lw, it.Wh, it.mg, cx, cy, sc, it.t, it.d); cx += w + 24; rowH = Math.max(rowH, h);
+    });
+    cy += rowH + 36;
+  });
+  font(7.5, 'normal', mut); T('Drawn to scale · ' + f2(+s.cut.kerf) + '" saw cut · ' + f2(+s.cut.margin) + '" edge trim on natural stone · red dashed line = seam', X, LH - 24);
+  const pages = doc.getNumberOfPages(); for (let i = 1; i <= pages; i++) { doc.setPage(i); font(7.5, 'normal', mut); const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight(); T('Page ' + i + ' of ' + pages, pw - X, ph - 24, { align: 'right' }); }
+  const ok = await saveFile('Estimate ' + (e.number || '') + ' - ' + custName(e).replace(/[\\/:*?"<>|]/g, '') + '.pdf', doc.output('blob'));
+  if (ok) toast('PDF ready.');
+}
+
+init();
+}
+
+</script>
+</body>
+</html>
