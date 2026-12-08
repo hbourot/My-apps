@@ -1260,9 +1260,19 @@ async function setLogo(file) {
     S.settings.logo = data; persist('s'); render(); toast('Logo saved. It now appears on your estimates.');
   } catch (er) { toast('That image could not be opened. Try a PNG or JPG.'); }
 }
+function browserDownload(name, data) {
+  try {
+    const blob = data instanceof Blob ? data : new Blob([data], { type: /\.json$/i.test(name) ? 'application/json' : 'application/octet-stream' });
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+  } catch (er) { toast('The file could not be saved.'); return false; }
+}
 async function saveFile(name, data) {
   const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
-  if (!dl) { toast('Downloads aren\'t available in this view. Open the app on claude.ai in a browser.'); return false; }
+  if (!dl) return browserDownload(name, data);
   try { await dl.save({ filename: name, data }); return true; }
   catch (er) { if (er && er.code !== 'declined') toast(er.code === 'host_unavailable' ? 'This app can\'t save files here – open it in a browser.' : er.code === 'rate_limited' ? 'A download is already waiting for you.' : 'The file could not be saved.'); return false; }
 }
