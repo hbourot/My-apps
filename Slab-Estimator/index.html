@@ -98,7 +98,7 @@ td{padding:8px;border-bottom:1px solid #EFEFEF;vertical-align:middle}
 </head>
 <body>
 <header class="top">
-  <div class="brand" id="brand"><span class="mark">WP</span><span>Slab Estimator</span><span class="beta" title="Test version – things may still change">BETA · v1.2</span></div>
+  <div class="brand" id="brand"><span class="mark">WP</span><span>Slab Estimator</span><span class="beta" title="Test version – things may still change">BETA · v1.2.1</span></div>
   <nav class="nav" aria-label="Main">
     <a href="#estimates" data-v="estimates">Estimates</a>
     <a href="#remnants" data-v="remnants">Remnants</a>
@@ -599,7 +599,7 @@ const merge = (d, s) => { for (const k in s) { if (s[k] && typeof s[k] === 'obje
 /* ===================== state & storage ===================== */
 const S = { settings: defaults(), est: {}, rem: {}, mode: 'loading', col: null, view: 'estimates', cur: null, step: 1, plan: null, sample: null, caps: {} };
 const LS = 'westpoint.slabEstimator.v1';
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.2.1';
 const LS_BK = LS + '.lastBackup';
 function backupDue() {
   if (!Object.keys(S.est || {}).length && !Object.keys(S.rem || {}).length) return false;
@@ -814,9 +814,9 @@ function foundView(e, p) {
 function traceView(e, p) {
   const shapes = e.pieces.filter(x => p.shapes.some(s => s.pieceId === x.id));
   const can = S.sample && p.blob;
-  return '<section class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">' + (p.dims && p.dims.length ? '<span class="tag ok">' + p.dims.length + ' printed measurements found on this page</span>' : '') + (p.dims && p.dims.length && !p.ppi ? '' : '<span class="tag ' + (p.ppi ? 'ok' : 'w') + '">' + (p.ppi ? 'Scale set: ' + f2(p.ppi) + ' px per inch' : 'No scale yet – set it before tracing') + '</span>') + (p.pdf && p.dims && !p.dims.length ? '<span class="tag w">No printed measurements on this page – trace or type</span>' : '') + (p.pages > 1 ? '<span class="row" style="gap:6px"><button class="btn sm" data-act="pdfPage" data-d="-1" ' + (p.page <= 1 ? 'disabled' : '') + '>‹ Page</button><span class="hint" style="margin:0">Page ' + p.page + ' of ' + p.pages + '</span><button class="btn sm" data-act="pdfPage" data-d="1" ' + (p.page >= p.pages ? 'disabled' : '') + '>Page ›</button></span>' : '') + '<span class="sp"></span><button class="btn sm" data-act="zoom" data-d="-1" aria-label="Zoom out">−</button><button class="btn sm" data-act="zoom" data-d="1" aria-label="Zoom in">+</button></div>' +
+  return '<section class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">' + (p.dims && p.dims.length ? '<span class="tag ok">' + p.dims.length + ' printed measurements found on this page</span>' : '') + (p.dims && p.dims.length && !p.ppi ? '' : '<span class="tag ' + (p.ppi ? 'ok' : 'w') + '">' + (p.ppi ? 'Scale set: ' + f2(p.ppi) + ' px per inch' : 'No scale yet – set it before tracing') + '</span>') + (p.pdf && p.dims && !p.dims.length ? '<span class="tag w">No printed measurements on this page – trace or type</span>' : '') + (p.pages > 1 ? '<span class="row" style="gap:6px"><button class="btn sm" data-act="pdfPage" data-d="-1" ' + (p.page <= 1 ? 'disabled' : '') + '>‹ Page</button><span class="hint" style="margin:0">Page ' + p.page + ' of ' + p.pages + '</span><button class="btn sm" data-act="pdfPage" data-d="1" ' + (p.page >= p.pages ? 'disabled' : '') + '>Page ›</button></span>' : '') + '<span class="sp"></span><button class="btn sm" data-act="zoom" data-d="-1" aria-label="Zoom out">−</button><button class="btn sm" data-act="zoom" data-d="1" aria-label="Zoom in">+</button></div>' + pageHint(p) +
     '<div class="row" style="align-items:flex-start;gap:20px"><div style="flex:999 1 560px;display:flex;flex-direction:column;gap:10px"><div class="tools" role="toolbar" aria-label="Tracing tools">' +
-    (p.dims && p.dims.length ? ['pick|Pick measurements'] : []).concat(['scale|Set scale', 'rect|Trace rectangle', 'poly|Trace shape (corners)']).map(t => { const [k, n] = t.split('|'); return '<button class="tool ' + (p.tool === k ? 'on' : '') + '" data-act="tool" data-t="' + k + '">' + n + '</button>'; }).join('') +
+    (p.pdf ? ['pick|Pick measurements'] : []).concat(['scale|Set scale', 'rect|Trace rectangle', 'poly|Trace shape (corners)']).map(t => { const [k, n] = t.split('|'); return '<button class="tool ' + (p.tool === k ? 'on' : '') + '" data-act="tool" data-t="' + k + '">' + n + '</button>'; }).join('') +
     '<button class="tool" data-act="undoPt">Undo point</button>' + (p.tool === 'poly' ? '<button class="tool" data-act="finishPoly" ' + (p.pts.length < 3 ? 'disabled' : '') + '>Finish shape</button>' : '') + '</div>' +
     '<div class="viewer" id="viewer"><canvas id="cv" aria-label="Plan image for tracing"></canvas></div><p class="hint" style="margin:0" id="tipline">' + esc(toolTip(p)) + '</p><div id="pickbar"></div></div>' +
     '<aside style="flex:1 1 300px;display:flex;flex-direction:column;gap:14px">' +
@@ -858,6 +858,7 @@ function shapeModal(id, type) {
   el.addEventListener('click', ev => { if (ev.target.closest('[data-x="no"]') || ev.target === el) closeModal(); });
 }
 function toolTip(p) {
+  if (p.tool === 'pick' && !(p.dims && p.dims.length)) return 'This page has no printed measurements – choose a page with them, or trace.';
   if (p.tool === 'pick') return !p.pick.length ? 'Tap the countertop\'s length on the plan (orange boxes).' : 'Length: ' + p.pick[0].text + '. Now tap its depth (width) – or use only this one.';
   if (p.tool === 'scale') return p.pts.length ? 'Click the other end of the known length.' : 'Click one end of a length you know (for example a wall or a written dimension line).';
   if (!p.ppi) return 'Set the scale first, so the app can measure.';
@@ -915,6 +916,7 @@ function drawViewer() {
 async function viewerClick(x, y) {
   const p = S.plan;
   if (p.tool === 'pick') {
+    if (!p.dims || !p.dims.length) { toast('This page has no printed measurements. Use the page buttons above, or trace.'); return; }
     const d = hitDim(p, x, y);
     if (!d) { toast('Tap a measurement on the plan (orange boxes). Zoom in for small text.'); return; }
     if (p.pick.includes(d)) p.pick = p.pick.filter(q => q !== d); else p.pick.push(d);
@@ -975,6 +977,7 @@ async function onFile(file) {
       const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
       S.plan = { kind: 'image', name: file.name, pdf, page: 1, pages: pdf.numPages, shapes: [], pts: [], tool: 'scale', ppi: null };
       await renderPdfPage();
+      scanPdfPages(S.plan);
     } else if (['dwg', 'skp', 'ifc', 'rvt', 'glb', 'gltf', 'fbx', '3dm', 'kit'].includes(ext)) {
       S.plan = { kind: 'msg', name: file.name, html: '<b>' + esc(ext.toUpperCase()) + ' files are planned for version 1.1.</b> For now, export from the design program as <b>DXF</b> (2D top view), <b>OBJ</b> (3D model) or <b>PDF</b>, or take a screenshot of the top view and trace it here.' };
     } else {
@@ -1037,6 +1040,25 @@ function extractDims(p, items, vp, lib) {
       const g = geo[i]; p.words.push({ text: g.str.trim(), cx: (g.bx0 + g.bx1) / 2, cy: (g.by0 + g.by1) / 2 });
     }
   }
+}
+/* count printed measurements on every page, so the user knows where to go */
+async function scanPdfPages(plan) {
+  plan.scanning = true; plan.pageDims = {};
+  for (let n = 1; n <= plan.pages; n++) {
+    try {
+      const page = await plan.pdf.getPage(n), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
+      const tmp = { dims: [], words: [] }; extractDims(tmp, tc.items, vp, window.pdfjsLib); plan.pageDims[n] = tmp.dims.length;
+    } catch (er) { plan.pageDims[n] = 0; }
+  }
+  plan.scanning = false;
+  if (S.plan === plan && S.view === 'estimate' && S.step === 2 && !$('#modal').innerHTML) render();
+}
+function pageHint(p) {
+  if (!p.pdf || (p.dims && p.dims.length)) return '';
+  if (p.scanning) return '<div class="note i" style="margin-top:8px">No printed measurements on this page. Looking through the other pages…</div>';
+  const pages = Object.entries(p.pageDims || {}).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => +n).sort((a, b) => a - b);
+  if (!pages.length) return '<div class="note w" style="margin-top:8px"><b>This PDF has no printed measurements the app can read</b> (it is probably scanned or a picture). Type the pieces, or set the scale and trace them.</div>';
+  return '<div class="note i" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span><b>No printed measurements on this page.</b> Go to a page that has them:</span>' + pages.map(n => '<button class="btn sm" data-act="pdfGo" data-n="' + n + '">Page ' + n + ' (' + p.pageDims[n] + ')</button>').join('') + '</div>';
 }
 function hitDim(p, x, y) {
   const pad = 8 / p.z; let best = null, bd = 1e9;
@@ -1327,6 +1349,7 @@ document.addEventListener('click', async ev => {
   else if (a === 'undoPt') { S.plan.pts.pop(); drawViewer(); }
   else if (a === 'finishPoly') finishPoly();
   else if (a === 'zoom') { VZ = Math.max(.5, Math.min(4, VZ * (b.dataset.d > 0 ? 1.4 : 1 / 1.4))); mountViewer(); }
+  else if (a === 'pdfGo') { S.plan.page = +b.dataset.n; await renderPdfPage(); VZ = 1; render(); scrollTo(0, 0); }
   else if (a === 'pdfPage') { S.plan.page += +b.dataset.d; await renderPdfPage(); VZ = 1; render(); }
   else if (a === 'readHand') readHand();
   else if (a === 'cam') { ev.preventDefault(); const c = $('#cam'); if (c) c.click(); }
