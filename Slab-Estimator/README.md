@@ -3,6 +3,7 @@
 Web app to estimate how many slabs a countertop / granite job needs and to build the customer estimate.
 
 - Reads plans and drawings (DXF, OBJ, PDF, images, photos, hand drawings) and separates each piece.
+- PDF plans with printed measurements (blueprints made on a computer): the app finds every printed measurement and you tap a counter's length and depth to build each piece – no AI needed, works anywhere.
 - Piece measurements in inches, area per piece in sq ft.
 - Cutting form that nests the pieces to use as few slabs as possible.
 - Final price: total area (sq ft) × fabrication rate + slabs needed × slab price (both set by the user).
