@@ -98,7 +98,7 @@ td{padding:8px;border-bottom:1px solid #EFEFEF;vertical-align:middle}
 </head>
 <body>
 <header class="top">
-  <div class="brand" id="brand"><span class="mark">WP</span><span>Slab Estimator</span><span class="beta" title="Test version – things may still change">BETA · v1.2.1</span></div>
+  <div class="brand" id="brand"><span class="mark">WP</span><span>Slab Estimator</span><span class="beta" title="Test version – things may still change">BETA · v1.2.2</span></div>
   <nav class="nav" aria-label="Main">
     <a href="#estimates" data-v="estimates">Estimates</a>
     <a href="#remnants" data-v="remnants">Remnants</a>
@@ -599,7 +599,7 @@ const merge = (d, s) => { for (const k in s) { if (s[k] && typeof s[k] === 'obje
 /* ===================== state & storage ===================== */
 const S = { settings: defaults(), est: {}, rem: {}, mode: 'loading', col: null, view: 'estimates', cur: null, step: 1, plan: null, sample: null, caps: {} };
 const LS = 'westpoint.slabEstimator.v1';
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const LS_BK = LS + '.lastBackup';
 function backupDue() {
   if (!Object.keys(S.est || {}).length && !Object.keys(S.rem || {}).length) return false;
@@ -814,7 +814,7 @@ function foundView(e, p) {
 function traceView(e, p) {
   const shapes = e.pieces.filter(x => p.shapes.some(s => s.pieceId === x.id));
   const can = S.sample && p.blob;
-  return '<section class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">' + (p.dims && p.dims.length ? '<span class="tag ok">' + p.dims.length + ' printed measurements found on this page</span>' : '') + (p.dims && p.dims.length && !p.ppi ? '' : '<span class="tag ' + (p.ppi ? 'ok' : 'w') + '">' + (p.ppi ? 'Scale set: ' + f2(p.ppi) + ' px per inch' : 'No scale yet – set it before tracing') + '</span>') + (p.pdf && p.dims && !p.dims.length ? '<span class="tag w">No printed measurements on this page – trace or type</span>' : '') + (p.pages > 1 ? '<span class="row" style="gap:6px"><button class="btn sm" data-act="pdfPage" data-d="-1" ' + (p.page <= 1 ? 'disabled' : '') + '>‹ Page</button><span class="hint" style="margin:0">Page ' + p.page + ' of ' + p.pages + '</span><button class="btn sm" data-act="pdfPage" data-d="1" ' + (p.page >= p.pages ? 'disabled' : '') + '>Page ›</button></span>' : '') + '<span class="sp"></span><button class="btn sm" data-act="zoom" data-d="-1" aria-label="Zoom out">−</button><button class="btn sm" data-act="zoom" data-d="1" aria-label="Zoom in">+</button></div>' + pageHint(p) +
+  return '<section class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">' + (p.pdf ? '<label class="f" style="display:flex;align-items:center;gap:6px;font-size:13px">Units on this plan<select data-units style="width:auto;height:36px"><option value="auto"' + ((S.unitsPref || 'auto') === 'auto' ? ' selected' : '') + '>Auto' + (p.units ? ' (' + ({ ftin: 'ft-in', mm: 'mm', cm: 'cm', in: 'inches' }[p.units] || p.units) + ')' : '') + '</option><option value="ftin"' + (S.unitsPref === 'ftin' ? ' selected' : '') + '>Feet-inches</option><option value="in"' + (S.unitsPref === 'in' ? ' selected' : '') + '>Inches</option><option value="mm"' + (S.unitsPref === 'mm' ? ' selected' : '') + '>Millimetres</option><option value="cm"' + (S.unitsPref === 'cm' ? ' selected' : '') + '>Centimetres</option></select></label>' : '') + (p.dims && p.dims.length ? '<span class="tag ok">' + p.dims.length + ' printed measurements found on this page</span>' : '') + (p.dims && p.dims.length && !p.ppi ? '' : '<span class="tag ' + (p.ppi ? 'ok' : 'w') + '">' + (p.ppi ? 'Scale set: ' + f2(p.ppi) + ' px per inch' : 'No scale yet – set it before tracing') + '</span>') + (p.pdf && p.dims && !p.dims.length ? '<span class="tag w">No printed measurements on this page – trace or type</span>' : '') + (p.pages > 1 ? '<span class="row" style="gap:6px"><button class="btn sm" data-act="pdfPage" data-d="-1" ' + (p.page <= 1 ? 'disabled' : '') + '>‹ Page</button><span class="hint" style="margin:0">Page ' + p.page + ' of ' + p.pages + '</span><button class="btn sm" data-act="pdfPage" data-d="1" ' + (p.page >= p.pages ? 'disabled' : '') + '>Page ›</button></span>' : '') + '<span class="sp"></span><button class="btn sm" data-act="zoom" data-d="-1" aria-label="Zoom out">−</button><button class="btn sm" data-act="zoom" data-d="1" aria-label="Zoom in">+</button></div>' + pageHint(p) +
     '<div class="row" style="align-items:flex-start;gap:20px"><div style="flex:999 1 560px;display:flex;flex-direction:column;gap:10px"><div class="tools" role="toolbar" aria-label="Tracing tools">' +
     (p.pdf ? ['pick|Pick measurements'] : []).concat(['scale|Set scale', 'rect|Trace rectangle', 'poly|Trace shape (corners)']).map(t => { const [k, n] = t.split('|'); return '<button class="tool ' + (p.tool === k ? 'on' : '') + '" data-act="tool" data-t="' + k + '">' + n + '</button>'; }).join('') +
     '<button class="tool" data-act="undoPt">Undo point</button>' + (p.tool === 'poly' ? '<button class="tool" data-act="finishPoly" ' + (p.pts.length < 3 ? 'disabled' : '') + '>Finish shape</button>' : '') + '</div>' +
@@ -1005,14 +1005,31 @@ async function renderPdfPage() {
   if (p.dims.length) p.tool = 'pick';
 }
 /* ---- measurements printed in a PDF (no AI): read the text layer ---- */
-function dimValue(raw) {
-  const s = String(raw || '').replace(/[“”″]/g, '"').replace(/[’′]/g, "'").replace(/\s+/g, ' ').trim();
+function dimValue(raw, units) {
+  let s = String(raw || '').replace(/[“”″]/g, '"').replace(/[’′]/g, "'").replace(/\s+/g, ' ').trim();
+  s = s.replace(/^(±|\+\/-|\+-|~|≈|apx\.?|approx\.?)\s*/i, '');
+  if (units === 'mm' || units === 'cm') {
+    const n = s.match(/^(\d{2,5}(?:\.\d+)?)$/);
+    if (n) { const v = +n[1], mm = units === 'cm' ? v * 10 : v; return mm >= 40 && mm <= 20000 ? mm / 25.4 : 0; }
+  }
+  if (units === 'in') { const n = s.match(/^(\d{1,3}(?:\.\d+)?(?:\s+\d{1,2}\/\d{1,2})?)$/); if (n && L.parseIn(n[1]) >= 1) return L.parseIn(n[1]); }
+  const cm = s.match(/^(\d{1,4}(?:\.\d+)?)\s*cm$/i); if (cm) return +cm[1] / 2.54;
   if (/^\d{1,3}\s*'\s*(-\s*)?(\d{1,2}(\s+\d{1,2}\/\d{1,2})?|\d{1,2}\/\d{1,2})?\s*"?$/.test(s)) return L.parseIn(s);
   if (/^\d{1,3}(\.\d+)?(\s+\d{1,2}\/\d{1,2})?\s*"$/.test(s) || /^\d{1,2}\/\d{1,2}\s*"$/.test(s)) return L.parseIn(s);
   const mm = s.match(/^(\d{2,5}(?:\.\d)?)\s*mm$/i); if (mm) return +mm[1] / 25.4;
   return 0;
 }
+function pageUnits(items, pref) {
+  if (pref && pref !== 'auto') return pref;
+  const all = items.map(it => it.str || '').join(' ');
+  const ftin = (all.match(/\d\s*['’]\s*-?\s*\d/g) || []).length + (all.match(/\d\s*["”]/g) || []).length;
+  const ints = (all.match(/(^|\s)\d{3,4}(?=\s|$)/g) || []).length;
+  const metricHint = /SCALE\s*[-:=]?\s*1\s*:\s*\d+/i.test(all) || /(^|\s)1\s*:\s*(5|10|20|25|50|75|100|200)(?=\s|$)/.test(all) || /\d\s*mm\b/i.test(all) || /\bmillimet/i.test(all);
+  return ((metricHint && ints >= 3 && ftin < ints) || (ftin === 0 && ints >= 10)) ? 'mm' : 'ftin';
+}
 function extractDims(p, items, vp, lib) {
+  const units = pageUnits(items, S.unitsPref);
+  p.units = units;
   const geo = items.map(it => {
     const T = lib.Util.transform(vp.transform, it.transform), fh = Math.hypot(T[2], T[3]) || 1, ul = Math.hypot(T[0], T[1]) || 1;
     const ux = T[0] / ul, uy = T[1] / ul, nx = T[2] / fh, ny = T[3] / fh, len = (it.width || 0) * vp.scale;
@@ -1024,17 +1041,18 @@ function extractDims(p, items, vp, lib) {
   for (let i = 0; i < geo.length; i++) {
     if (used.has(i)) continue;
     let best = null, txt = geo[i].str, last = geo[i];
-    if (dimValue(txt) > 0) best = { j: i, txt };
+    if (dimValue(txt, units) > 0) best = { j: i, txt };
     for (let j = i + 1; j < Math.min(geo.length, i + 5); j++) {
       const g = geo[j];
       if (Math.abs(g.ux * last.ux + g.uy * last.uy) < 0.95 || Math.hypot(g.sx - last.ex, g.sy - last.ey) > last.fh * 1.3) break;
       txt += (/\s$/.test(txt) || /^\s/.test(g.str) ? '' : ' ') + g.str; last = g;
-      if (dimValue(txt) > 0) best = { j, txt };
+      if (dimValue(txt, units) > 0) best = { j, txt };
     }
     if (best) {
       const gs = geo.slice(i, best.j + 1);
       for (let k = i; k <= best.j; k++) used.add(k);
-      const d = { text: best.txt.replace(/\s+/g, ' ').trim(), inches: dimValue(best.txt), x0: Math.min(...gs.map(g => g.bx0)), y0: Math.min(...gs.map(g => g.by0)), x1: Math.max(...gs.map(g => g.bx1)), y1: Math.max(...gs.map(g => g.by1)) };
+      const raw = best.txt.replace(/\s+/g, ' ').trim(), unitless = /^[±~+\/-]*\s*\d+(\.\d+)?$/.test(raw) && units !== 'ftin' && units !== 'in';
+      const d = { text: raw + (unitless ? ' ' + units : ''), inches: dimValue(best.txt, units), x0: Math.min(...gs.map(g => g.bx0)), y0: Math.min(...gs.map(g => g.by0)), x1: Math.max(...gs.map(g => g.bx1)), y1: Math.max(...gs.map(g => g.by1)) };
       if (d.inches >= 1 && d.inches <= 600) p.dims.push(d);
     } else if (/[A-Za-z]{3,}/.test(geo[i].str) && geo[i].str.length <= 40) {
       const g = geo[i]; p.words.push({ text: g.str.trim(), cx: (g.bx0 + g.bx1) / 2, cy: (g.by0 + g.by1) / 2 });
@@ -1073,12 +1091,13 @@ function nearName(p, dims) {
   const cx = dims.reduce((a, d) => a + (d.x0 + d.x1) / 2, 0) / dims.length, cy = dims.reduce((a, d) => a + (d.y0 + d.y1) / 2, 0) / dims.length;
   let best = null, bd = 1e9;
   for (const w of p.words) {
-    if (/^(SCALE|DATE|ISSUE|SHEET|DRAWN|CHECKED|NOTE|REFER|ID\d|PT-|PL-|SS-|WB-|TL-|LVT|EQ-)/i.test(w.text)) continue;
-    const key = /counter|reception|station|island|vanity|kitchen|staff|lunch|wash|bar|desk|top|bath|laundry|probe|nurse|coffee|break/i.test(w.text) && !/laminat|chair|rail|shelf|shelves|cabinet|drawer|tile|paint/i.test(w.text);
+    if (/^(SCALE|DATE|ISSUE|SHEET|DRAWN|CHECKED|NOTE|REFER|ID\d|PT-|PL-|SS-|WB-|TL-|LVT|EQ-|OPEN|TYP|EQUAL|\d)/i.test(w.text) || /^[A-Z]{1,3}\d{1,3}$/.test(w.text) || /\bEQUAL\b/i.test(w.text)) continue;
+    const key = /counter|reception|station|island|vanity|kitchen|staff|lunch|wash|bar|desk|top|bath|laundry|probe|nurse|coffee|break|^MW-?\d+/i.test(w.text) && !/laminat|chair|rail|shelf|shelves|cabinet|drawer|tile|paint/i.test(w.text);
     const dist = Math.hypot(w.cx - cx, w.cy - cy) * (key ? 0.35 : 1); if (dist < bd) { bd = dist; best = w; }
   }
   if (!best || bd > Math.max(p.w, p.h) * 0.25) return '';
-  return best.text.replace(/^(enlarged|typ\.?)\s+/i, '').replace(/\s+(plan|elevation|section)\b.*$/i, '').toLowerCase().replace(/\b[a-z]/g, m => m.toUpperCase()).slice(0, 40);
+  if (/^MW-?\d+/i.test(best.text)) return best.text.replace(/\s+(plan|elevations?|sections?)\b.*$/i, '').toUpperCase().slice(0, 40);
+  return best.text.replace(/^(enlarged|typ\.?)\s+/i, '').replace(/\s+(plan|elevations?|section)\b.*$/i, '').toLowerCase().replace(/\b[a-z]/g, m => m.toUpperCase()).slice(0, 40);
 }
 function pickBar() {
   const p = S.plan, el = $('#pickbar'); if (!el || !p) return;
@@ -1327,6 +1346,7 @@ document.addEventListener('change', async ev => {
   if (el.id === 'logo') { setLogo(el.files[0]); el.value = ''; return; }
   if (el.id === 'restore') { restore(el.files[0]); el.value = ''; return; }
   if (el.matches('[data-rf]')) { S.rf = el.value; render(); return; }
+  if (el.matches('[data-units]')) { S.unitsPref = el.value; if (S.plan && S.plan.pdf) { await renderPdfPage(); render(); scanPdfPages(S.plan); } return; }
   if (el.matches('[data-found]')) { S.plan.found[+el.dataset.found].sel = el.checked; return; }
   if (el.matches('[data-plan]')) { S.plan[el.dataset.plan] = el.value; refreshFound(); render(); return; }
   if (el.matches('[data-act-change="addLibMat"]')) { const lib = S.settings.materials.find(m => m.id === el.value); if (lib) { S.est[S.cur].materials.push(newMaterialFrom(lib)); touch(); render(); } return; }
