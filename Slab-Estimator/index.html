@@ -98,7 +98,7 @@ td{padding:8px;border-bottom:1px solid #EFEFEF;vertical-align:middle}
 </head>
 <body>
 <header class="top">
-  <div class="brand" id="brand"><span class="mark">WP</span><span>Slab Estimator</span><span class="beta" title="Test version – things may still change">BETA · v1.2.2</span></div>
+  <div class="brand" id="brand"><span class="mark">WP</span><span>Slab Estimator</span><span class="beta" title="Test version – things may still change">BETA · v1.3</span></div>
   <nav class="nav" aria-label="Main">
     <a href="#estimates" data-v="estimates">Estimates</a>
     <a href="#remnants" data-v="remnants">Remnants</a>
@@ -588,7 +588,7 @@ const defaults = () => ({
   company: { name: 'West Point Stones Inc.', address: '88 Skyline Crescent NE, Calgary, AB T2K 5X7', phone1: '(403) 874-7681', phone2: '(403) 264-4211', email: '', web: 'www.westpointstones.com', gstNo: '' },
   logo: '',
   rates: { fab: 60, edge: 25, gst: 5, remnant: '' },
-  cut: { kerf: 0.75, margin: 0.5, veinZones: true, useRemnants: true },
+  cut: { kerf: 0.75, margin: 0.5, veinZones: true, useRemnants: true, defaultDepth: 25.5 },
   num: { auto: true, prefix: '', next: 7027, suffix: 'L', warnDup: true },
   terms: TERMS,
   materials: [],
@@ -599,7 +599,7 @@ const merge = (d, s) => { for (const k in s) { if (s[k] && typeof s[k] === 'obje
 /* ===================== state & storage ===================== */
 const S = { settings: defaults(), est: {}, rem: {}, mode: 'loading', col: null, view: 'estimates', cur: null, step: 1, plan: null, sample: null, caps: {} };
 const LS = 'westpoint.slabEstimator.v1';
-const APP_VERSION = '1.2.2';
+const APP_VERSION = '1.3';
 const LS_BK = LS + '.lastBackup';
 function backupDue() {
   if (!Object.keys(S.est || {}).length && !Object.keys(S.rem || {}).length) return false;
@@ -816,12 +816,13 @@ function traceView(e, p) {
   const can = S.sample && p.blob;
   return '<section class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">' + (p.pdf ? '<label class="f" style="display:flex;align-items:center;gap:6px;font-size:13px">Units on this plan<select data-units style="width:auto;height:36px"><option value="auto"' + ((S.unitsPref || 'auto') === 'auto' ? ' selected' : '') + '>Auto' + (p.units ? ' (' + ({ ftin: 'ft-in', mm: 'mm', cm: 'cm', in: 'inches' }[p.units] || p.units) + ')' : '') + '</option><option value="ftin"' + (S.unitsPref === 'ftin' ? ' selected' : '') + '>Feet-inches</option><option value="in"' + (S.unitsPref === 'in' ? ' selected' : '') + '>Inches</option><option value="mm"' + (S.unitsPref === 'mm' ? ' selected' : '') + '>Millimetres</option><option value="cm"' + (S.unitsPref === 'cm' ? ' selected' : '') + '>Centimetres</option></select></label>' : '') + (p.dims && p.dims.length ? '<span class="tag ok">' + p.dims.length + ' printed measurements found on this page</span>' : '') + (p.dims && p.dims.length && !p.ppi ? '' : '<span class="tag ' + (p.ppi ? 'ok' : 'w') + '">' + (p.ppi ? 'Scale set: ' + f2(p.ppi) + ' px per inch' : 'No scale yet – set it before tracing') + '</span>') + (p.pdf && p.dims && !p.dims.length ? '<span class="tag w">No printed measurements on this page – trace or type</span>' : '') + (p.pages > 1 ? '<span class="row" style="gap:6px"><button class="btn sm" data-act="pdfPage" data-d="-1" ' + (p.page <= 1 ? 'disabled' : '') + '>‹ Page</button><span class="hint" style="margin:0">Page ' + p.page + ' of ' + p.pages + '</span><button class="btn sm" data-act="pdfPage" data-d="1" ' + (p.page >= p.pages ? 'disabled' : '') + '>Page ›</button></span>' : '') + '<span class="sp"></span><button class="btn sm" data-act="zoom" data-d="-1" aria-label="Zoom out">−</button><button class="btn sm" data-act="zoom" data-d="1" aria-label="Zoom in">+</button></div>' + pageHint(p) +
     '<div class="row" style="align-items:flex-start;gap:20px"><div style="flex:999 1 560px;display:flex;flex-direction:column;gap:10px"><div class="tools" role="toolbar" aria-label="Tracing tools">' +
-    (p.pdf ? ['pick|Pick measurements'] : []).concat(['scale|Set scale', 'rect|Trace rectangle', 'poly|Trace shape (corners)']).map(t => { const [k, n] = t.split('|'); return '<button class="tool ' + (p.tool === k ? 'on' : '') + '" data-act="tool" data-t="' + k + '">' + n + '</button>'; }).join('') +
+    (p.pdf ? ['box|Select drawing', 'pick|Pick measurements'] : []).concat(['scale|Set scale', 'rect|Trace rectangle', 'poly|Trace shape (corners)']).map(t => { const [k, n] = t.split('|'); return '<button class="tool ' + (p.tool === k ? 'on' : '') + '" data-act="tool" data-t="' + k + '">' + n + '</button>'; }).join('') +
     '<button class="tool" data-act="undoPt">Undo point</button>' + (p.tool === 'poly' ? '<button class="tool" data-act="finishPoly" ' + (p.pts.length < 3 ? 'disabled' : '') + '>Finish shape</button>' : '') + '</div>' +
-    '<div class="viewer" id="viewer"><canvas id="cv" aria-label="Plan image for tracing"></canvas></div><p class="hint" style="margin:0" id="tipline">' + esc(toolTip(p)) + '</p><div id="pickbar"></div></div>' +
+    '<div class="viewer" id="viewer"><canvas id="cv" aria-label="Plan image for tracing"></canvas></div><p class="hint" style="margin:0" id="tipline">' + esc(toolTip(p)) + '</p><div id="pickbar"></div><div id="selpanel"></div></div>' +
     '<aside style="flex:1 1 300px;display:flex;flex-direction:column;gap:14px">' +
     (can ? '<div class="card" style="display:flex;flex-direction:column;gap:10px;background:#FBFBFB"><h3>Read the pieces automatically</h3><p class="hint" style="margin:0">Works with printed blueprints and hand drawings: the app reads the measurements shown on this page and suggests the pieces. You review every number.' + (p.pages > 1 ? ' Go to the page that shows the counters first.' : '') + '</p><button class="btn p" data-act="readHand" ' + (p.reading ? 'disabled' : '') + '>' + (p.reading ? 'Reading this page…' : 'Read pieces from this page') + '</button></div>' : '') +
-    (p.dims && p.dims.length ? '<div class="card" style="display:flex;flex-direction:column;gap:8px;border-color:#2C7A9E"><h3>Pick the measurements</h3><p class="hint" style="margin:0">This plan has printed measurements (orange boxes). No AI is used.</p><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6"><li>Tap the countertop\'s <b>length</b> on the plan.</li><li>Tap its <b>depth</b> (width).</li><li>Check the name and values, then add it.</li></ol><p class="hint" style="margin:0">Zoom in (+) to tap small numbers. Go to the page with the counter details first.</p></div>' : '') +
+    (p.dims && p.dims.length && p.tool === 'box' ? '<div class="card" style="display:flex;flex-direction:column;gap:8px;border-color:#2C7A9E"><h3>Select a drawing</h3><p class="hint" style="margin:0">Reads the printed measurements of one drawing. No AI is used.</p><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6"><li>Drag a box around one <b>plan view</b> with its measurements.</li><li>The app splits it into parts and checks them against the totals.</li><li>Tap or swipe over the parts that get <b>countertop</b> (they turn green). Stove, fridge and gaps stay unmarked.</li><li>Check depth and corner, then add the pieces.</li></ol><p class="hint" style="margin:0">Values in orange were worked out from the total. Use Pick measurements for drawings this can\'t read.</p></div>' : '') +
+    (p.dims && p.dims.length && p.tool !== 'box' ? '<div class="card" style="display:flex;flex-direction:column;gap:8px;border-color:#2C7A9E"><h3>Pick the measurements</h3><p class="hint" style="margin:0">This plan has printed measurements (orange boxes). No AI is used.</p><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6"><li>Tap the countertop\'s <b>length</b> on the plan.</li><li>Tap its <b>depth</b> (width).</li><li>Check the name and values, then add it.</li></ol><p class="hint" style="margin:0">Zoom in (+) to tap small numbers. Go to the page with the counter details first.</p></div>' : '') +
     quickEntry(e) +
     '<details class="card"><summary style="font-weight:700;cursor:pointer;min-height:28px">Or trace it (plans drawn to scale)</summary><ol style="margin:10px 0 0;padding-left:20px;font-size:14px;line-height:1.6"><li><b>Set scale:</b> tap both ends of a length you know, then type it.</li><li><b>Trace</b> each countertop: drag across it (or tap 2 corners) for a rectangle, or tap every corner of an odd shape. Lines snap straight.</li><li><b>Name it</b> – the app measures it in inches.</li></ol></details>' +
     '<div class="card"><h3>Pieces in this estimate (' + e.pieces.length + ')</h3>' + (e.pieces.length ? e.pieces.map(x => '<div class="ln" style="padding:8px 0"><span>' + esc(x.name) + '<small style="display:block;width:auto">' + esc(L.pieceDims(x)) + '</small></span><b>' + f2(L.pieceSqft(x)) + ' sq ft</b></div>').join('') : '<p class="hint">None yet.</p>') + '</div></aside></div></section>';
@@ -858,6 +859,7 @@ function shapeModal(id, type) {
   el.addEventListener('click', ev => { if (ev.target.closest('[data-x="no"]') || ev.target === el) closeModal(); });
 }
 function toolTip(p) {
+  if (p.tool === 'box') return !(p.dims && p.dims.length) ? 'This page has no printed measurements – choose a page with them, or trace.' : !p.sel ? 'Drag a box around ONE drawing (plan view) and its measurements.' : 'Tap or swipe over the parts that get countertop (green). Drag outside the box to start a new one.';
   if (p.tool === 'pick' && !(p.dims && p.dims.length)) return 'This page has no printed measurements – choose a page with them, or trace.';
   if (p.tool === 'pick') return !p.pick.length ? 'Tap the countertop\'s length on the plan (orange boxes).' : 'Length: ' + p.pick[0].text + '. Now tap its depth (width) – or use only this one.';
   if (p.tool === 'scale') return p.pts.length ? 'Click the other end of the known length.' : 'Click one end of a length you know (for example a wall or a written dimension line).';
@@ -873,11 +875,43 @@ function mountViewer() {
   p.z = fit * VZ;
   cv.width = Math.round(p.w * p.z); cv.height = Math.round(p.h * p.z);
   drawViewer();
-  cv.style.touchAction = p.tool === 'rect' ? 'none' : 'manipulation'; pickBar();
-  let down = null;
-  cv.onpointerdown = ev => { const r = cv.getBoundingClientRect(); down = [(ev.clientX - r.left) / p.z, (ev.clientY - r.top) / p.z]; };
+  cv.style.touchAction = p.tool === 'rect' || p.tool === 'box' ? 'none' : 'manipulation'; pickBar(); selPanel();
+  let down = null, hl = null;
+  const pt = ev => { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / p.z, (ev.clientY - r.top) / p.z]; };
+  cv.onpointerdown = ev => {
+    down = pt(ev);
+    if (p.tool === 'box') {
+      try { cv.setPointerCapture(ev.pointerId); } catch (er) { }
+      const zn = p.sel && zoneAt(p, down[0], down[1]);
+      if (zn) { hl = { on: !p.sel.marks[zn.id], seen: {} }; markZone(p, zn, hl); } else { hl = null; p.drag = [down, down]; }
+    }
+  };
+  cv.onpointermove = ev => {
+    if (p.tool !== 'box' || !down) return;
+    const at = pt(ev);
+    if (hl) { const zn = zoneAt(p, at[0], at[1]); if (zn) markZone(p, zn, hl); }
+    else if (p.drag) { p.drag = [down, at]; drawViewer(); }
+  };
   cv.onpointerup = ev => {
-    const r = cv.getBoundingClientRect(), at = [(ev.clientX - r.left) / p.z, (ev.clientY - r.top) / p.z], st = down; down = null;
+    const at = pt(ev), st = down; down = null;
+    if (p.tool === 'box') {
+      if (hl) { hl = null; return; }
+      const dr = p.drag; p.drag = null;
+      if (dr && Math.abs(dr[1][0] - dr[0][0]) * p.z > 30 && Math.abs(dr[1][1] - dr[0][1]) * p.z > 30) {
+        const box = { x0: Math.min(dr[0][0], dr[1][0]), y0: Math.min(dr[0][1], dr[1][1]), x1: Math.max(dr[0][0], dr[1][0]), y1: Math.max(dr[0][1], dr[1][1]) };
+        p.sel = analyzeBox(p, box, L.parseIn(S.settings.cut.defaultDepth) || 25.5);
+        p.sel.zones = p.sel.h || p.sel.v ? selZones(p.sel) : [];
+        p.sel.base = selName(p, box);
+        if (p.sel.zones.length) {
+          const vw = $('#viewer'), fit = Math.min(1, (vw.clientWidth - 2) / p.w);
+          VZ = Math.max(1, Math.min(4, (vw.clientWidth * .9) / ((box.x1 - box.x0) * fit))); mountViewer();
+          const z = p.z; vw.scrollLeft = Math.max(0, box.x0 * z - 20); vw.scrollTop = Math.max(0, box.y0 * z - 20);
+          const r = vw.getBoundingClientRect(); if (r.top < 0 || r.top > innerHeight * .5) scrollBy(0, r.top - 80);
+          return;
+        }
+      }
+      drawViewer(); selPanel(); return;
+    }
     if (st && p.tool === 'rect' && p.ppi && !p.pts.length && Math.hypot(at[0] - st[0], at[1] - st[1]) * p.z > 14) { p.pts = [st]; viewerClick(at[0], at[1]); return; }
     viewerClick(at[0], at[1]);
   };
@@ -907,6 +941,7 @@ function drawViewer() {
     });
     g.lineWidth = 2.5;
   }
+  if (p.tool === 'box') drawSel(g, p, z);
   if (p.pts.length) {
     g.strokeStyle = p.tool === 'scale' ? '#B4540A' : '#2C7A9E'; g.beginPath(); p.pts.forEach((q, j) => j ? g.lineTo(q[0] * z, q[1] * z) : g.moveTo(q[0] * z, q[1] * z)); g.stroke();
     p.pts.forEach(q => { g.fillStyle = '#fff'; g.beginPath(); g.arc(q[0] * z, q[1] * z, 6, 0, 7); g.fill(); g.stroke(); });
@@ -1001,8 +1036,13 @@ async function renderPdfPage() {
   p.img = c; p.w = c.width; p.h = c.height; p.shapes = []; p.pts = []; p.ppi = null; p.scaleLine = null; p.tool = 'scale';
   p.blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .9));
   p.dims = []; p.words = []; p.pick = []; p.usedDims = [];
-  try { const tc = await page.getTextContent(); extractDims(p, tc.items, vp, window.pdfjsLib); } catch (er) { /* no text layer */ }
-  if (p.dims.length) p.tool = 'pick';
+  p.vpScale = scale; p.drawScale = 0; p.sel = null; p.drag = null;
+  try {
+    const tc = await page.getTextContent(); extractDims(p, tc.items, vp, window.pdfjsLib);
+    const cnt = {}; tc.items.forEach(it => { const m = String(it.str || '').match(/(^|\s|-)1\s*:\s*(\d{1,3})(\s|$)/); if (m) cnt[m[2]] = (cnt[m[2]] || 0) + 1; });
+    const best = Object.entries(cnt).sort((a, b2) => b2[1] - a[1])[0]; if (best && p.units === 'mm') p.drawScale = +best[0];
+  } catch (er) { /* no text layer */ }
+  if (p.dims.length) p.tool = 'box';
 }
 /* ---- measurements printed in a PDF (no AI): read the text layer ---- */
 function dimValue(raw, units) {
@@ -1052,7 +1092,7 @@ function extractDims(p, items, vp, lib) {
       const gs = geo.slice(i, best.j + 1);
       for (let k = i; k <= best.j; k++) used.add(k);
       const raw = best.txt.replace(/\s+/g, ' ').trim(), unitless = /^[±~+\/-]*\s*\d+(\.\d+)?$/.test(raw) && units !== 'ftin' && units !== 'in';
-      const d = { text: raw + (unitless ? ' ' + units : ''), inches: dimValue(best.txt, units), x0: Math.min(...gs.map(g => g.bx0)), y0: Math.min(...gs.map(g => g.by0)), x1: Math.max(...gs.map(g => g.bx1)), y1: Math.max(...gs.map(g => g.by1)) };
+      const d = { vert: Math.abs(gs[0].uy) > Math.abs(gs[0].ux), text: raw + (unitless ? ' ' + units : ''), inches: dimValue(best.txt, units), x0: Math.min(...gs.map(g => g.bx0)), y0: Math.min(...gs.map(g => g.by0)), x1: Math.max(...gs.map(g => g.bx1)), y1: Math.max(...gs.map(g => g.by1)) };
       if (d.inches >= 1 && d.inches <= 600) p.dims.push(d);
     } else if (/[A-Za-z]{3,}/.test(geo[i].str) && geo[i].str.length <= 40) {
       const g = geo[i]; p.words.push({ text: g.str.trim(), cx: (g.bx0 + g.bx1) / 2, cy: (g.by0 + g.by1) / 2 });
@@ -1077,6 +1117,188 @@ function pageHint(p) {
   const pages = Object.entries(p.pageDims || {}).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => +n).sort((a, b) => a - b);
   if (!pages.length) return '<div class="note w" style="margin-top:8px"><b>This PDF has no printed measurements the app can read</b> (it is probably scanned or a picture). Type the pieces, or set the scale and trace them.</div>';
   return '<div class="note i" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span><b>No printed measurements on this page.</b> Go to a page that has them:</span>' + pages.map(n => '<button class="btn sm" data-act="pdfGo" data-n="' + n + '">Page ' + n + ' (' + p.pageDims[n] + ')</button>').join('') + '</div>';
+}
+/* ---- v1.3: select a drawing, read its dimension chains, highlight runs (no AI) ---- */
+function clusterBy(list, key, tol) {
+  const out = [];
+  list.slice().sort((a, b) => key(a) - key(b)).forEach(d => {
+    const last = out[out.length - 1];
+    if (last && Math.abs(key(d) - last.k) <= tol) { last.items.push(d); last.k = last.items.reduce((s, q) => s + key(q), 0) / last.items.length; }
+    else out.push({ k: key(d), items: [d] });
+  });
+  return out;
+}
+/* segs: [{v (inches), c (px along axis)}] sorted by c; total: {v, c} or null; bHint: px per inch or 0 */
+function fitChain(segs, total, bHint) {
+  const n = segs.length;
+  let b = 0;
+  if (n >= 2) {
+    const r = [];
+    for (let i = 0; i + 1 < n; i++) r.push((segs[i + 1].c - segs[i].c) / ((segs[i].v + segs[i + 1].v) / 2));
+    const mn = Math.min(...r), ok = r.filter(x => x <= mn * 1.12).sort((a, c) => a - c);
+    b = ok[Math.floor(ok.length / 2)];
+  }
+  if (!(b > 0) && bHint > 0) b = bHint;
+  if (!(b > 0)) return null;
+  const parts = [];
+  let gapsAt = [];
+  const st = segs.map(s => s.c - b * s.v / 2), en = segs.map(s => s.c + b * s.v / 2);
+  const minV = Math.min(...segs.map(s => s.v));
+  const thr = Math.max(1, 0.15 * minV);
+  let chainStart = st[0], chainEnd = en[n - 1];
+  if (total) { chainStart = Math.min(st[0], total.c - b * total.v / 2); chainEnd = Math.max(en[n - 1], total.c + b * total.v / 2); }
+  const lead = (st[0] - chainStart) / b;
+  if (total && lead > thr) gapsAt.push({ at: -1, est: lead });
+  for (let i = 0; i < n; i++) {
+    if (i + 1 < n) { const g = (st[i + 1] - en[i]) / b; if (g > thr) gapsAt.push({ at: i, est: g }); }
+  }
+  const trail = (chainEnd - en[n - 1]) / b;
+  if (total && trail > thr) gapsAt.push({ at: n - 1, est: trail, end: true });
+  const sum = segs.reduce((a, s) => a + s.v, 0);
+  let missing = total ? total.v - sum : null, note = '';
+  if (total) {
+    if (missing > 0.5) {
+      if (!gapsAt.length) gapsAt.push({ at: n - 1, est: missing, end: true });
+      const es = gapsAt.reduce((a, g) => a + g.est, 0);
+      gapsAt.forEach(g => { g.v = missing * g.est / es; g.exact = gapsAt.length === 1; });
+    } else { gapsAt = []; if (missing < -0.5) note = 'The measurements add up to more than the total – check them.'; }
+  } else gapsAt.forEach(g => { g.v = g.est; g.exact = false; });
+  const pushGap = g => parts.push({ v: g.v, deduced: true, exact: g.exact });
+  gapsAt.filter(g => g.at === -1).forEach(pushGap);
+  segs.forEach((s, i) => { parts.push({ v: s.v, text: s.text }); gapsAt.filter(g => g.at === i).forEach(pushGap); });
+  let pos = total ? chainStart : st[0];
+  parts.forEach(pt => { pt.a0 = pos; pos += pt.v * b; pt.a1 = pos; });
+  const sumAll = parts.reduce((a, q) => a + q.v, 0);
+  return { b, parts, total: total ? total.v : null, ok: total ? Math.abs(sumAll - total.v) < 0.6 : null, note };
+}
+function bestChain(rows, horiz) {
+  /* the segment row is the one with most dims; the total is a single dim in another row that is >= the segments' sum */
+  if (!rows.length) return null;
+  const segRow = rows.slice().sort((a, b) => b.items.length - a.items.length)[0];
+  const key = horiz ? (d => (d.x0 + d.x1) / 2) : (d => (d.y0 + d.y1) / 2);
+  const segs = segRow.items.slice().sort((a, b) => key(a) - key(b)).map(d => ({ v: d.inches, c: key(d), text: d.text, d }));
+  const sum = segs.reduce((a, s) => a + s.v, 0);
+  let total = null;
+  rows.forEach(r => { if (r === segRow) return; r.items.forEach(d => { if (d.inches >= sum * 0.95 && (!total || d.inches > total.v) && segs.length > 1) total = { v: d.inches, c: key(d), text: d.text }; }); });
+  if (segs.length === 1) { /* a lone dimension may itself be the total of an outer row */
+    const big = rows.flatMap(r => r.items).sort((a, b) => b.inches - a.inches)[0];
+    if (big && big !== segs[0].d && big.inches > segs[0].v) return { rowK: segRow.k, segs, total: null, single: true };
+  }
+  return { rowK: segRow.k, segs, total };
+}
+function analyzeBox(p, box, defaultDepth) {
+  const inBox = d => { const cx = (d.x0 + d.x1) / 2, cy = (d.y0 + d.y1) / 2; return cx >= box.x0 && cx <= box.x1 && cy >= box.y0 && cy <= box.y1; };
+  const ds = (p.dims || []).filter(inBox);
+  const H = ds.filter(d => !d.vert), V = ds.filter(d => d.vert);
+  const th = ds.length ? ds.reduce((a, d) => a + Math.min(d.x1 - d.x0, d.y1 - d.y0), 0) / ds.length : 10;
+  const hRows = clusterBy(H, d => (d.y0 + d.y1) / 2, th * 0.9), vRows = clusterBy(V, d => (d.x0 + d.x1) / 2, th * 0.9);
+  const hc = bestChain(hRows, true), vc = bestChain(vRows, false);
+  const res = { box, h: null, v: null, notes: [], marks: {}, cornerSide: null, depthH: null, depthV: null, defaultDepth };
+  const bScale = p.drawScale && p.vpScale ? p.vpScale * 72 / p.drawScale : 0; /* px per real inch */
+  const fitH = hc && hc.segs.length ? fitChain(hc.segs, hc.total, bScale) : null;
+  const fitV = vc && vc.segs.length ? fitChain(vc.segs, vc.total, fitH ? fitH.b : bScale) : null;
+  const fitH2 = hc && !fitH && fitV ? fitChain(hc.segs, hc.total, fitV.b) : fitH;
+  const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
+  if (fitH2 && !(hc.single && fitV && fitV.parts.length > 1)) res.h = Object.assign(fitH2, { rowK: hc.rowK, side: hc.rowK < cy ? 'top' : 'bottom' });
+  if (fitV && !(vc.single && fitH2 && fitH2.parts.length > 1)) res.v = Object.assign(fitV, { rowK: vc.rowK, side: vc.rowK < cx ? 'left' : 'right' });
+  if (!res.h && !res.v) { res.notes.push('No dimension chains found in the box. Draw the box around the drawing and its measurements.'); return res; }
+  /* depth from a lone perpendicular measurement when there is only one run */
+  if (res.h && !res.v && vc && vc.segs.length === 1) res.depthH = vc.segs[0].v;
+  if (res.v && !res.h && hc && hc.segs.length === 1) res.depthV = hc.segs[0].v;
+  /* order parts so the corner end comes first */
+  if (res.h && res.v) {
+    if (res.v.side === 'right') res.h.parts.reverse();
+    if (res.h.side === 'bottom') res.v.parts.reverse();
+    res.corner = true;
+    res.depthH = res.v.parts[0].v; res.depthV = res.h.parts[0].v;
+    const lenH = res.h.total || res.h.parts.reduce((a, q) => a + q.v, 0), lenV = res.v.total || res.v.parts.reduce((a, q) => a + q.v, 0);
+    res.cornerSide = lenH >= lenV ? 'h' : 'v';
+  }
+  if (res.h && res.depthH == null) res.depthH = defaultDepth;
+  if (res.v && res.depthV == null) res.depthV = defaultDepth;
+  [res.h, res.v].forEach(c => { if (c && c.note) res.notes.push(c.note); });
+  return res;
+}
+/* zones in image px: one per part; with a corner, part 0 of both runs is the shared corner square */
+function selZones(sel) {
+  const z = [], b = (sel.h || sel.v).b;
+  const hz = sel.h, vz = sel.v;
+  const wallY = vz ? (sel.h && sel.h.side === 'bottom' ? Math.max(...vz.parts.map(q => q.a1)) : Math.min(...vz.parts.map(q => q.a0))) : null;
+  const wallX = hz ? (sel.v && sel.v.side === 'right' ? Math.max(...hz.parts.map(q => q.a1)) : Math.min(...hz.parts.map(q => q.a0))) : null;
+  if (hz) {
+    const dpx = (sel.depthH || sel.defaultDepth) * b;
+    const y0 = wallY != null ? (hz.side === 'top' ? wallY : wallY - dpx) : (hz.side === 'top' ? hz.rowK + b * 4 : hz.rowK - b * 4 - dpx);
+    hz.parts.forEach((q, i) => z.push({ id: 'h' + i, run: 'h', i, x0: Math.min(q.a0, q.a1), x1: Math.max(q.a0, q.a1), y0, y1: y0 + dpx, corner: sel.corner && i === 0 }));
+  }
+  if (vz) {
+    const dpx = (sel.depthV || sel.defaultDepth) * b;
+    const x0 = wallX != null ? (vz.side === 'left' ? wallX : wallX - dpx) : (vz.side === 'left' ? vz.rowK + b * 4 : vz.rowK - b * 4 - dpx);
+    vz.parts.forEach((q, i) => { if (sel.corner && i === 0) return; z.push({ id: 'v' + i, run: 'v', i, x0, x1: x0 + dpx, y0: Math.min(q.a0, q.a1), y1: Math.max(q.a0, q.a1) }); });
+  }
+  return z;
+}
+function selPieces(sel, base) {
+  const out = [], mk = sel.marks;
+  const run = (c, key, depth, label) => {
+    if (!c) return;
+    let cur = null, k = 0;
+    c.parts.forEach((q, i) => {
+      const corner = sel.corner && i === 0;
+      let on = corner ? !!mk.h0 && sel.cornerSide === key : !!mk[key + i];
+      if (on) { if (!cur) cur = { len: 0, parts: [] }; cur.len += q.v; cur.parts.push(q); }
+      else if (cur) { out.push(Object.assign(cur, { run: key, depth, label: label + ' ' + (++k) })); cur = null; }
+    });
+    if (cur) out.push(Object.assign(cur, { run: key, depth, label: label + ' ' + (++k) }));
+  };
+  run(sel.h, 'h', sel.depthH, base + ' ' + (sel.h ? sel.h.side : '') + ' run');
+  run(sel.v, 'v', sel.depthV, base + ' ' + (sel.v ? sel.v.side : '') + ' run');
+  const byRun = r => out.filter(q => q.run === r);
+  ['h', 'v'].forEach(r => { const l = byRun(r); if (l.length === 1) l[0].label = l[0].label.replace(/ 1$/, ''); });
+  out.forEach(q => { q.sqft = q.len * q.depth / 144; });
+  return out;
+}
+
+function zoneAt(p, x, y) { return p.sel && (p.sel.zones || []).find(zn => x >= zn.x0 && x <= zn.x1 && y >= zn.y0 && y <= zn.y1); }
+function markZone(p, zn, hl) { if (hl.seen[zn.id]) return; hl.seen[zn.id] = 1; if (hl.on) p.sel.marks[zn.id] = 1; else delete p.sel.marks[zn.id]; drawViewer(); selPanel(); }
+function selName(p, box) {
+  let best = null, bd = 1e9;
+  (p.words || []).forEach(w => { if (!/^MW-?\d+/i.test(w.text)) return; const dx = w.cx < box.x0 ? box.x0 - w.cx : w.cx > box.x1 ? w.cx - box.x1 : 0, dy = w.cy < box.y0 ? box.y0 - w.cy : w.cy > box.y1 ? w.cy - box.y1 : 0, d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = w; } });
+  return best && bd < 200 ? best.text.replace(/\s+(plan|elevations?|sections?)\b.*$/i, '').toUpperCase() : 'Counter';
+}
+function partLabel(p, q) { const v = p.units === 'mm' ? Math.round(q.v * 25.4) + '' : f2(q.v) + '"'; return q.deduced ? v + (q.exact ? ' (deduced)' : ' (est.)') : v; }
+function drawSel(g, p, z) {
+  if (p.drag) { const [a, b] = p.drag; g.setLineDash([6, 4]); g.strokeStyle = '#2C7A9E'; g.lineWidth = 2; g.strokeRect(Math.min(a[0], b[0]) * z, Math.min(a[1], b[1]) * z, Math.abs(b[0] - a[0]) * z, Math.abs(b[1] - a[1]) * z); g.setLineDash([]); }
+  const sl = p.sel; if (!sl) return;
+  const bx = sl.box; g.setLineDash([6, 4]); g.strokeStyle = '#2C7A9E'; g.lineWidth = 1.5; g.strokeRect(bx.x0 * z, bx.y0 * z, (bx.x1 - bx.x0) * z, (bx.y1 - bx.y0) * z); g.setLineDash([]);
+  g.font = '700 ' + Math.max(10, Math.min(13, 11 * z + 3)) + 'px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  (sl.zones || []).forEach(zn => {
+    const on = !!sl.marks[zn.id], x = zn.x0 * z, y = zn.y0 * z, w = (zn.x1 - zn.x0) * z, h = (zn.y1 - zn.y0) * z;
+    g.fillStyle = on ? 'rgba(46,160,79,.45)' : 'rgba(44,122,158,.10)'; g.fillRect(x, y, w, h);
+    g.strokeStyle = on ? '#2E7D4F' : '#2C7A9E'; g.lineWidth = on ? 2 : 1.2; g.strokeRect(x, y, w, h);
+    const q = (zn.run === 'h' ? sl.h : sl.v).parts[zn.i], room = zn.run === 'v' && h > w * 1.4 ? h : w;
+    let t = zn.corner ? 'corner → ' + (sl.cornerSide === 'h' ? sl.h.side : sl.v.side) : partLabel(p, q);
+    if (g.measureText(t).width + 8 > room) t = zn.corner ? 'corner' : partLabel(p, { v: q.v }) + (q.deduced ? '*' : '');
+    if (g.measureText(t).width + 8 > room) t = '';
+    const tw = g.measureText(t).width + 8, cx = x + w / 2, cy = y + h / 2;
+    if (!t) return;
+    if (zn.run === 'v' && h > w * 1.4) { g.save(); g.translate(cx, cy); g.rotate(-Math.PI / 2); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(-tw / 2, -9, tw, 18); g.fillStyle = q.deduced ? '#8A3F06' : '#1D3F52'; g.fillText(t, 0, 0); g.restore(); }
+    else { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(cx - tw / 2, cy - 9, tw, 18); g.fillStyle = q.deduced ? '#8A3F06' : '#1D3F52'; g.fillText(t, cx, cy); }
+  });
+  g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+}
+function selPanel() {
+  const p = S.plan, el = $('#selpanel'); if (!el) return;
+  if (!p || p.tool !== 'box' || !p.sel) { el.innerHTML = ''; return; }
+  const sl = p.sel;
+  if (!sl.h && !sl.v) { el.innerHTML = '<div class="note w" style="margin-top:10px">' + esc(sl.notes[0] || 'No measurements found in the box.') + '</div>'; return; }
+  const chain = (c, name) => { if (!c) return ''; const sum = c.parts.reduce((a, q) => a + q.v, 0); return '<div style="font-size:14px"><b>' + name + ' (' + esc(c.side) + '):</b> ' + c.parts.map(q => '<span style="' + (q.deduced ? 'color:#8A3F06;font-weight:600' : '') + '">' + esc(partLabel(p, q)) + '</span>').join(' · ') + (c.total ? ' = ' + esc(partLabel(p, { v: c.total })) + (c.ok ? ' <span class="tag ok">✓ adds up</span>' : ' <span class="tag w">check total</span>') : ' <span class="hint">(no total shown – ' + esc(partLabel(p, { v: sum })) + ')</span>') + '</div>'; };
+  const ps = selPieces(sl, sl.base);
+  const dep = (k, c) => c ? '<label class="f" style="display:flex;align-items:center;gap:8px">Depth of ' + esc(c.side) + ' run (in)<input data-seldepth="' + k + '" value="' + f2(k === 'H' ? sl.depthH : sl.depthV) + '" inputmode="decimal" style="width:90px;height:38px"></label>' : '';
+  el.innerHTML = '<div class="card" style="margin-top:10px;display:flex;flex-direction:column;gap:10px;border-color:#2C7A9E"><div class="row"><h3 class="sp">' + esc(sl.base) + ' – measurements read</h3><button class="btn sm ghost" data-act="selClear">Clear box</button></div>' +
+    chain(sl.h, 'Across') + chain(sl.v, 'Down') + (sl.notes.length ? '<div class="note w">' + sl.notes.map(esc).join('<br>') + '</div>' : '') +
+    '<p class="hint" style="margin:0">Orange values were worked out from the total. Tap or swipe over the parts that get countertop; stove, fridge and gaps stay unmarked and split the pieces.</p>' +
+    '<div class="row" style="gap:12px">' + dep('H', sl.h) + dep('V', sl.v) + (sl.corner ? '<button class="btn sm" data-act="selCorner">Corner goes to: ' + esc(sl.cornerSide === 'h' ? sl.h.side : sl.v.side) + ' run – switch</button>' : '') + '</div>' +
+    (ps.length ? '<table style="font-size:14px"><thead><tr><th>Piece</th><th class="num">Length (in)</th><th class="num">Depth (in)</th><th class="num">Sq ft</th></tr></thead><tbody>' + ps.map(q => '<tr><td>' + esc(q.label) + '</td><td class="num">' + f2(q.len) + '</td><td class="num">' + f2(q.depth) + '</td><td class="num">' + f2(q.sqft) + '</td></tr>').join('') + '<tr><td><b>Total</b></td><td></td><td></td><td class="num"><b>' + f2(ps.reduce((a, q) => a + q.sqft, 0)) + '</b></td></tr></tbody></table><button class="btn p" data-act="selAdd">Add ' + ps.length + ' piece' + (ps.length > 1 ? 's' : '') + ' and review</button>' : '<p class="hint" style="margin:0">No parts marked yet.</p>') + '</div>';
 }
 function hitDim(p, x, y) {
   const pad = 8 / p.z; let best = null, bd = 1e9;
@@ -1294,7 +1516,7 @@ function vSetup() {
     '<section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Company logo</h2><div class="row" style="align-items:stretch"><label class="drop" for="logo" style="flex:1 1 300px;flex-direction:column;justify-content:center;text-align:center"><b>Drag your logo here, or browse</b><span class="hint" style="margin:0">PNG, JPG or SVG · a transparent background looks best</span><input id="logo" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hide"></label><div style="display:flex;flex-direction:column;gap:8px"><span class="kl">On your estimates</span><div class="logoBox" style="width:200px;height:100px">' + (s.logo ? '<img src="' + esc(s.logo) + '" alt="Your logo">' : 'No logo yet') + '</div>' + (s.logo ? '<button class="btn sm danger" data-act="rmLogo">Remove logo</button>' : '') + '</div></div></section>' +
     '<section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Company details</h2><div class="g"><label class="f">Company name' + b('company.name', c.name) + '</label><label class="f">Sales phone' + b('company.phone1', c.phone1) + '</label><label class="f">Office phone' + b('company.phone2', c.phone2) + '</label><label class="f">Email' + b('company.email', c.email, 'type="email"') + '</label><label class="f">Website' + b('company.web', c.web) + '</label><label class="f">GST number' + b('company.gstNo', c.gstNo) + '</label></div><label class="f">Address' + b('company.address', c.address) + '</label></section>' +
     '<section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Pricing defaults</h2><div class="g"><label class="f">Fabrication rate ($ / sq ft)' + b('rates.fab', s.rates.fab, 'inputmode="decimal"') + '</label><label class="f">Special edge rate ($ / lin ft)' + b('rates.edge', s.rates.edge, 'inputmode="decimal"') + '<p class="hint">Eased edge is always included.</p></label><label class="f">GST (%)' + b('rates.gst', s.rates.gst, 'inputmode="decimal"') + '</label><label class="f">Default remnant rate ($ / sq ft)' + b('rates.remnant', s.rates.remnant, 'inputmode="decimal" placeholder="Set your rate"') + '</label></div></section>' +
-    '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Cutting rules</h2><div class="g"><label class="f">Saw cut between pieces (in)' + b('cut.kerf', s.cut.kerf, 'inputmode="decimal"') + '</label><label class="f">Edge trim – natural stone (in)' + b('cut.margin', s.cut.margin, 'inputmode="decimal"') + '<p class="hint">Quartz and solid surface: no trim.</p></label></div><label class="chk"><input type="checkbox" data-b="s:cut.useRemnants" ' + (s.cut.useRemnants !== false ? 'checked' : '') + '>Check remnants before using a new slab</label><p class="hint" style="margin:0">Veined stone: pieces in the same area group (kitchen, each bathroom…) keep the vein in one direction; seams are cut across the vein.</p></section>' +
+    '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Cutting rules</h2><div class="g"><label class="f">Saw cut between pieces (in)' + b('cut.kerf', s.cut.kerf, 'inputmode="decimal"') + '</label><label class="f">Edge trim – natural stone (in)' + b('cut.margin', s.cut.margin, 'inputmode="decimal"') + '<p class="hint">Quartz and solid surface: no trim.</p></label><label class="f">Default counter depth (in)' + b('cut.defaultDepth', s.cut.defaultDepth, 'inputmode="decimal"') + '<p class="hint">Used by Select drawing when the plan shows no depth.</p></label></div><label class="chk"><input type="checkbox" data-b="s:cut.useRemnants" ' + (s.cut.useRemnants !== false ? 'checked' : '') + '>Check remnants before using a new slab</label><p class="hint" style="margin:0">Veined stone: pieces in the same area group (kitchen, each bathroom…) keep the vein in one direction; seams are cut across the vein.</p></section>' +
     '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Estimate numbering</h2><label class="chk"><input type="checkbox" data-b="s:num.auto" data-rr ' + (s.num.auto ? 'checked' : '') + '>Suggest the next number automatically</label>' + (s.num.auto ? '<div class="g3"><label class="f">Prefix (optional)' + b('num.prefix', s.num.prefix, 'placeholder="e.g. WPS-"') + '</label><label class="f">Next number' + b('num.next', s.num.next, 'inputmode="numeric"') + '</label><label class="f">Suffix (optional)' + b('num.suffix', s.num.suffix) + '</label></div>' : '<p class="hint" style="margin:0">The Estimate # starts empty – type any number or format.</p>') + '<label class="chk"><input type="checkbox" data-b="s:num.warnDup" ' + (s.num.warnDup ? 'checked' : '') + '>Warn me if a number is already used</label><p class="hint" style="margin:0">The number can always be edited on each estimate.</p></section>' +
     '<section class="card" style="padding:0"><div class="row" style="padding:16px 20px"><div class="sp"><h2>My materials</h2><p class="hint" style="margin:0">Saved stones you can add to any estimate in one click.</p></div><button class="btn" data-act="addLib">' + plusSvg + 'Add material</button></div>' + (s.materials.length ? '<div class="scroll"><table class="pieces" style="min-width:760px"><thead><tr><th style="padding-left:8px">Name</th><th>Stone type</th><th>Veining</th><th>Slab L (in)</th><th>Slab W (in)</th><th>Price / slab</th><th></th></tr></thead><tbody>' + lib + '</tbody></table></div>' : '<div class="empty" style="padding:20px">No saved materials yet.</div>') + '</section>' +
     '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Terms &amp; conditions</h2><label class="hide" for="terms">Terms and conditions</label><textarea id="terms" data-b="s:terms" rows="8">' + esc(s.terms) + '</textarea></section>' +
@@ -1323,6 +1545,7 @@ document.addEventListener('input', ev => {
   const el = ev.target;
   if (el.matches('[data-q]')) { S.q = el.value; const pos = el.selectionStart; render(); const n = $('[data-q]'); n.focus(); n.setSelectionRange(pos, pos); return; }
   if (el.matches('[data-rq]')) { S.rq = el.value; const pos = el.selectionStart; render(); const n = $('[data-rq]'); n.focus(); n.setSelectionRange(pos, pos); return; }
+  if (el.matches('[data-seldepth]')) { const sl = S.plan && S.plan.sel, v = L.parseIn(el.value); if (sl && v > 0) { if (el.dataset.seldepth === 'H') sl.depthH = v; else sl.depthV = v; sl.zones = selZones(sl); drawViewer(); const t = document.querySelector('#selpanel table'); if (t) { const y = el.value, k = el.dataset.seldepth; selPanel(); const n = document.querySelector('[data-seldepth="' + k + '"]'); if (n) { n.focus(); n.value = y; } } } return; }
   if (el.matches('[data-fname]')) { S.plan.found[+el.dataset.fname].name = el.value; return; }
   if (!el.dataset.b || el.tagName === 'SELECT' || el.type === 'checkbox') return;
   applyInput(el);
@@ -1365,6 +1588,14 @@ document.addEventListener('click', async ev => {
   else if (a === 'delEst') { const x = S.est[id]; if (await ask('Delete estimate?', 'Estimate ' + (x.number || '') + ' for ' + custName(x) + ' will be deleted. This can\'t be undone.', 'Delete', true)) { Object.values(S.rem).forEach(r => { if (r.reservedFor === id) { r.status = 'available'; r.reservedFor = ''; persist('r', r.id); } }); delete S.est[id]; persist('e', id); render(); } }
   else if (a === 'pdf') makePdf(S.est[id]);
   else if (a === 'tool') { S.plan.tool = b.dataset.t; S.plan.pts = []; S.plan.pick = []; render(); }
+  else if (a === 'selClear') { S.plan.sel = null; drawViewer(); selPanel(); }
+  else if (a === 'selCorner') { const sl = S.plan.sel; if (sl) { sl.cornerSide = sl.cornerSide === 'h' ? 'v' : 'h'; drawViewer(); selPanel(); } }
+  else if (a === 'selAdd') {
+    const sl = S.plan.sel; if (!sl) return; const ps = selPieces(sl, sl.base);
+    const shaky = c => c && (!c.ok || c.parts.some(q => q.deduced && !q.exact));
+    ps.forEach(q => e.pieces.push({ id: uid(), name: q.label, zone: '', len: f2(q.len), wid: f2(q.depth), area: '', matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: shaky(q.run === 'h' ? sl.h : sl.v), warnText: 'From Select drawing – some values were estimated, please check.' }));
+    touch(); S.plan.sel = null; S.step = 3; render(); scrollTo(0, 0); toast(ps.length + ' piece(s) added. Check them below.');
+  }
   else if (a === 'usePick1') { if (S.plan.pick.length === 1) pickPiece(); }
   else if (a === 'undoPt') { S.plan.pts.pop(); drawViewer(); }
   else if (a === 'finishPoly') finishPoly();
