@@ -88,17 +88,17 @@ td{padding:8px;border-bottom:1px solid #EFEFEF;vertical-align:middle}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:10px;font-size:14px;z-index:60;max-width:90vw}
 .empty{text-align:center;padding:40px 16px;color:var(--mut)}
 .sw{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
-.pieces td input,.pieces td select{height:40px}
+.pieces td input,.pieces td select{height:40px}.pieces tr.grp td{background:#F1F6F9;padding:8px 10px}
 .logoBox{width:120px;height:64px;border:1.5px dashed #9A9A9A;border-radius:8px;display:grid;place-items:center;color:var(--mut);font-size:12px;font-weight:600;text-align:center;overflow:hidden;background:#fff}
 .logoBox img{max-width:100%;max-height:100%;object-fit:contain}
 .hide{display:none!important}
-@media(max-width:700px){h1{font-size:24px}.top{position:static}.steps .st span{display:none}.pieces thead{display:none}.pieces tr{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}.pieces td{border:0;padding:2px}.pieces td.full{grid-column:1/-1}}
+@media(max-width:700px){h1{font-size:24px}.top{position:static}.steps .st span{display:none}.pieces thead{display:none}.pieces tr{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}.pieces td{border:0;padding:2px}.pieces td.full{grid-column:1/-1}.pieces tr.grp{display:block}.pieces{min-width:0!important;width:100%}.pieces td{min-width:0!important;width:auto!important}.pieces td input,.pieces td select{width:100%}}
 @media(prefers-reduced-motion:no-preference){.btn,.tool,.st b{transition:background .15s,border-color .15s}}
 </style>
 </head>
 <body>
 <header class="top">
-  <div class="brand" id="brand"><span class="mark">WP</span><span>Slab Estimator</span><span class="beta" title="Test version – things may still change">BETA · v1.3</span></div>
+  <div class="brand" id="brand"><span class="mark">WP</span><span>Slab Estimator</span><span class="beta" title="Test version – things may still change">BETA · v1.4</span></div>
   <nav class="nav" aria-label="Main">
     <a href="#estimates" data-v="estimates">Estimates</a>
     <a href="#remnants" data-v="remnants">Remnants</a>
@@ -164,7 +164,11 @@ L.pieceSqft = p => {
   if (p.area != null && p.area !== '' && isFinite(+p.area) && +p.area > 0) return +p.area;
   return L.parseIn(p.len) * L.parseIn(p.wid) / 144;
 };
-L.isExtraEdge = p => p.edge && p.edge !== 'Eased';
+L.KINDS = { CTP: 'Countertop', BSP: 'Backsplash', EDGE: 'Edge strip', PANEL: 'Panel / waterfall', OTHER: 'Other' };
+L.kindOf = p => (p && L.KINDS[p.kind]) ? p.kind : 'CTP';
+L.qty = p => { const q = Math.round(+(p && p.qty)); return q >= 1 ? q : 1; };
+L.pieceTotal = p => L.pieceSqft(p) * L.qty(p);
+L.isExtraEdge = p => L.kindOf(p) === 'CTP' && p.edge && p.edge !== 'Eased';
 L.KITCHEN = /kitchen|island|range|fridge|refrig|pantry|peninsula|bar|coffee|cooktop|sink wall/i;
 L.zoneOf = p => (p.zone && String(p.zone).trim()) || (L.KITCHEN.test(p.name || '') ? 'Kitchen' : (p.name || 'Area'));
 
@@ -306,13 +310,15 @@ L.nestMaterial = function (mat, pieces, cut, remnants) {
   const zones = [...new Set(pieces.map(L.zoneOf))];
   const base = [];
   pieces.forEach(p => {
-    const si = L.shapeInfo(p);
+    const si = L.shapeInfo(p), n = L.qty(p);
+    for (let c = 1; c <= n; c++) {
     const list = si ? si.parts.map(q => ({ l: q.l, w: q.w, cut: q.cut || 0, sub: si.parts.length > 1 ? q.tag : '' })) : [{ l: L.parseIn(p.len), w: L.parseIn(p.wid), sub: '' }];
     list.forEach(q => {
       let l = q.l, w = q.w;
       if (w > l && !veined) { const t = l; l = w; w = t; }
-      if (l > 0 && w > 0) base.push({ key: p.id, label: (p.name || 'Piece') + (q.sub ? ' ' + q.sub.toUpperCase() : ''), zone: L.zoneOf(p), l, w, cut: q.cut || 0 });
+      if (l > 0 && w > 0) base.push({ key: p.id, copy: c, label: (p.name || 'Piece') + (q.sub ? ' ' + q.sub.toUpperCase() : '') + (n > 1 ? ' (' + c + '/' + n + ')' : ''), zone: L.zoneOf(p), l, w, cut: q.cut || 0 });
     });
+    }
   });
   /* orientation combos for veined material: one orientation per zone */
   const combos = [];
@@ -394,8 +400,8 @@ L.calc = function (est, settings, remnants) {
   const rates = est.rates || {};
   const fabRate = +rates.fab || 0, edgeRate = +rates.edge || 0, gst = +rates.gst || 0;
   const pieces = est.pieces || [];
-  const sqft = pieces.reduce((a, p) => a + L.pieceSqft(p), 0);
-  const edgeLf = pieces.filter(L.isExtraEdge).reduce((a, p) => a + (L.parseIn(p.edgeLf) || 0), 0);
+  const sqft = pieces.reduce((a, p) => a + L.pieceTotal(p), 0);
+  const edgeLf = pieces.filter(L.isExtraEdge).reduce((a, p) => a + (L.parseIn(p.edgeLf) || 0) * L.qty(p), 0);
   const mats = (est.materials || []).map(mat => {
     const ps = pieces.filter(p => p.matId === mat.id);
     const norm = s => String(s || '').trim().toLowerCase();
@@ -405,7 +411,7 @@ L.calc = function (est, settings, remnants) {
     const ov = mat.slabOverride === '' || mat.slabOverride == null ? null : Math.max(0, Math.round(+mat.slabOverride));
     const charge = ov == null || isNaN(ov) ? auto : ov;
     const remCost = nest.remnantUse.reduce((a, r) => a + r.cost, 0);
-    return { mat, pieces: ps, nest, autoSlabs: auto, chargeSlabs: charge, slabCost: charge * (+mat.price || 0), remCost, sqft: ps.reduce((a, p) => a + L.pieceSqft(p), 0) };
+    return { mat, pieces: ps, nest, autoSlabs: auto, chargeSlabs: charge, slabCost: charge * (+mat.price || 0), remCost, sqft: ps.reduce((a, p) => a + L.pieceTotal(p), 0) };
   });
   const unassigned = pieces.filter(p => !(est.materials || []).some(m => m.id === p.matId));
   const fab = L.r2(sqft) * fabRate;
@@ -588,7 +594,7 @@ const defaults = () => ({
   company: { name: 'West Point Stones Inc.', address: '88 Skyline Crescent NE, Calgary, AB T2K 5X7', phone1: '(403) 874-7681', phone2: '(403) 264-4211', email: '', web: 'www.westpointstones.com', gstNo: '' },
   logo: '',
   rates: { fab: 60, edge: 25, gst: 5, remnant: '' },
-  cut: { kerf: 0.75, margin: 0.5, veinZones: true, useRemnants: true, defaultDepth: 25.5 },
+  cut: { kerf: 0.75, margin: 0.5, veinZones: true, useRemnants: true, defaultDepth: 25.5, stripH: 1 },
   num: { auto: true, prefix: '', next: 7027, suffix: 'L', warnDup: true },
   terms: TERMS,
   materials: [],
@@ -599,7 +605,7 @@ const merge = (d, s) => { for (const k in s) { if (s[k] && typeof s[k] === 'obje
 /* ===================== state & storage ===================== */
 const S = { settings: defaults(), est: {}, rem: {}, mode: 'loading', col: null, view: 'estimates', cur: null, step: 1, plan: null, sample: null, caps: {} };
 const LS = 'westpoint.slabEstimator.v1';
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const LS_BK = LS + '.lastBackup';
 function backupDue() {
   if (!Object.keys(S.est || {}).length && !Object.keys(S.rem || {}).length) return false;
@@ -684,6 +690,39 @@ function openModal(html) {
   return m.firstChild;
 }
 function closeModal() { $('#modal').innerHTML = ''; }
+function pieceLen(p) { const si = L.shapeInfo(p); return si ? si.len : L.parseIn(p.len); }
+function pieceWid(p) { const si = L.shapeInfo(p); return si ? si.wid : L.parseIn(p.wid); }
+function addChild(e, p, list) {
+  const i = e.pieces.indexOf(p), z = L.zoneOf(p);
+  if (!p.zone) p.zone = z;
+  const kids = list.map(x => Object.assign({ id: uid(), zone: z, area: '', matId: p.matId, edge: 'Eased', edgeLf: '', warn: false, qty: L.qty(p) }, x));
+  e.pieces.splice(i + 1, 0, ...kids); touch(); render();
+  toast(kids.length + ' piece' + (kids.length > 1 ? 's' : '') + ' added to ' + z + '.');
+}
+function bspModal(e, p) {
+  const len = f2(pieceLen(p));
+  const el = openModal('<h2>Add backsplash</h2><p class="hint" style="margin:0">Along ' + esc(p.name) + '. Pick a height or type your own.</p>' +
+    '<label class="f">Length (in)<input id="bl" value="' + len + '" inputmode="decimal"></label>' +
+    '<div class="row" style="gap:8px">' + ['18', '6', '4'].map(h => '<button class="btn" data-bh="' + h + '">' + h + '" high</button>').join('') + '</div>' +
+    '<form id="bf" class="row" style="gap:8px;flex-wrap:nowrap"><input id="bh" placeholder="Other height (in)" inputmode="decimal"><button class="btn p">Add</button></form>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" data-x="no">Cancel</button></div>');
+  const go = h => { const l = L.parseIn(el.querySelector('#bl').value), w = L.parseIn(h); if (!(l > 0 && w > 0)) { toast('Enter the length and height.'); return; } closeModal(); addChild(e, p, [{ name: L.zoneOf(p) + ' BSP ' + L.fmtIn(w) + '"', kind: 'BSP', len: f2(l), wid: f2(w) }]); };
+  el.addEventListener('click', ev => { const b = ev.target.closest('[data-bh]'); if (b) return go(b.dataset.bh); const x = ev.target.closest('[data-x]'); if (x || ev.target === el) closeModal(); });
+  el.querySelector('#bf').addEventListener('submit', ev => { ev.preventDefault(); go(el.querySelector('#bh').value); });
+}
+function edgesModal(e, p) {
+  const l = pieceLen(p), w = pieceWid(p), h = L.parseIn(S.settings.cut.stripH) || 1;
+  const opts = [['front', 'Front', l, true], ['back', 'Back (islands)', l, false], ['left', 'Left end', w, false], ['right', 'Right end', w, false]];
+  const el = openModal('<h2>Add edge strips</h2><p class="hint" style="margin:0">Tick the exposed edges of ' + esc(p.name) + '. Each one becomes a ' + f2(h) + '" strip cut from the same material.</p>' +
+    '<form id="ef" style="display:flex;flex-direction:column;gap:10px">' + opts.map(o => '<label class="chk" style="font-size:16px"><input type="checkbox" name="' + o[0] + '"' + (o[3] ? ' checked' : '') + '>' + o[1] + ' – ' + f2(o[2]) + '"</label>').join('') +
+    '<label class="f">Strip height (in)<input name="h" value="' + f2(h) + '" inputmode="decimal"></label><div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x="no">Cancel</button><button class="btn p">Add strips</button></div></form>');
+  el.querySelector('#ef').addEventListener('submit', ev => {
+    ev.preventDefault(); const fd = new FormData(ev.target), hh = L.parseIn(fd.get('h')) || h;
+    const list = opts.filter(o => fd.get(o[0]) && o[2] > 0).map(o => ({ name: L.zoneOf(p) + ' edge ' + o[1].split(' ')[0].toLowerCase(), kind: 'EDGE', len: f2(o[2]), wid: f2(hh), edge: '' }));
+    closeModal(); if (list.length) addChild(e, p, list);
+  });
+  el.addEventListener('click', ev => { const x = ev.target.closest('[data-x]'); if (x || ev.target === el) closeModal(); });
+}
 function ask(title, text, ok, danger) {
   return new Promise(res => {
     const el = openModal('<h2>' + esc(title) + '</h2><p style="margin:0">' + esc(text) + '</p><div class="row" style="justify-content:flex-end"><button class="btn" data-x="no">Cancel</button><button class="btn p ' + (danger ? 'danger' : '') + '" data-x="yes" style="' + (danger ? 'background:#B42318;border-color:#B42318;color:#fff' : '') + '">' + esc(ok) + '</button></div>');
@@ -821,11 +860,11 @@ function traceView(e, p) {
     '<div class="viewer" id="viewer"><canvas id="cv" aria-label="Plan image for tracing"></canvas></div><p class="hint" style="margin:0" id="tipline">' + esc(toolTip(p)) + '</p><div id="pickbar"></div><div id="selpanel"></div></div>' +
     '<aside style="flex:1 1 300px;display:flex;flex-direction:column;gap:14px">' +
     (can ? '<div class="card" style="display:flex;flex-direction:column;gap:10px;background:#FBFBFB"><h3>Read the pieces automatically</h3><p class="hint" style="margin:0">Works with printed blueprints and hand drawings: the app reads the measurements shown on this page and suggests the pieces. You review every number.' + (p.pages > 1 ? ' Go to the page that shows the counters first.' : '') + '</p><button class="btn p" data-act="readHand" ' + (p.reading ? 'disabled' : '') + '>' + (p.reading ? 'Reading this page…' : 'Read pieces from this page') + '</button></div>' : '') +
-    (p.dims && p.dims.length && p.tool === 'box' ? '<div class="card" style="display:flex;flex-direction:column;gap:8px;border-color:#2C7A9E"><h3>Select a drawing</h3><p class="hint" style="margin:0">Reads the printed measurements of one drawing. No AI is used.</p><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6"><li>Drag a box around one <b>plan view</b> with its measurements.</li><li>The app splits it into parts and checks them against the totals.</li><li>Tap or swipe over the parts that get <b>countertop</b> (they turn green). Stove, fridge and gaps stay unmarked.</li><li>Check depth and corner, then add the pieces.</li></ol><p class="hint" style="margin:0">Values in orange were worked out from the total. Use Pick measurements for drawings this can\'t read.</p></div>' : '') +
+    (p.dims && p.dims.length && p.tool === 'box' ? '<div class="card" style="display:flex;flex-direction:column;gap:8px;border-color:#2C7A9E"><h3>Select a drawing</h3><p class="hint" style="margin:0">Reads the printed measurements of one drawing. No AI is used.</p><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6"><li>Drag a box around one <b>plan view</b> with its measurements.</li><li>The app splits it into parts and checks them against the totals.</li><li>All parts start <b>green</b>. Tap the ones with no countertop (fridge, range, gaps) to remove them.</li><li>Check depth and corner, then add the pieces.</li></ol><p class="hint" style="margin:0">Values in orange were worked out from the total. Use Pick measurements for drawings this can\'t read.</p></div>' : '') +
     (p.dims && p.dims.length && p.tool !== 'box' ? '<div class="card" style="display:flex;flex-direction:column;gap:8px;border-color:#2C7A9E"><h3>Pick the measurements</h3><p class="hint" style="margin:0">This plan has printed measurements (orange boxes). No AI is used.</p><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6"><li>Tap the countertop\'s <b>length</b> on the plan.</li><li>Tap its <b>depth</b> (width).</li><li>Check the name and values, then add it.</li></ol><p class="hint" style="margin:0">Zoom in (+) to tap small numbers. Go to the page with the counter details first.</p></div>' : '') +
     quickEntry(e) +
     '<details class="card"><summary style="font-weight:700;cursor:pointer;min-height:28px">Or trace it (plans drawn to scale)</summary><ol style="margin:10px 0 0;padding-left:20px;font-size:14px;line-height:1.6"><li><b>Set scale:</b> tap both ends of a length you know, then type it.</li><li><b>Trace</b> each countertop: drag across it (or tap 2 corners) for a rectangle, or tap every corner of an odd shape. Lines snap straight.</li><li><b>Name it</b> – the app measures it in inches.</li></ol></details>' +
-    '<div class="card"><h3>Pieces in this estimate (' + e.pieces.length + ')</h3>' + (e.pieces.length ? e.pieces.map(x => '<div class="ln" style="padding:8px 0"><span>' + esc(x.name) + '<small style="display:block;width:auto">' + esc(L.pieceDims(x)) + '</small></span><b>' + f2(L.pieceSqft(x)) + ' sq ft</b></div>').join('') : '<p class="hint">None yet.</p>') + '</div></aside></div></section>';
+    '<div class="card"><h3>Pieces in this estimate (' + e.pieces.length + ')</h3>' + (e.pieces.length ? e.pieces.map(x => '<div class="ln" style="padding:8px 0"><span>' + esc(x.name) + '<small style="display:block;width:auto">' + esc(L.pieceDims(x)) + (L.qty(x) > 1 ? ' × ' + L.qty(x) : '') + '</small></span><b>' + f2(L.pieceTotal(x)) + ' sq ft</b></div>').join('') : '<p class="hint">None yet.</p>') + '</div></aside></div></section>';
 }
 function quickEntry(e) {
   return '<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Type the measurements</h3><p class="hint" style="margin:0">Looking at the drawing, type each piece here.</p>' +
@@ -859,7 +898,7 @@ function shapeModal(id, type) {
   el.addEventListener('click', ev => { if (ev.target.closest('[data-x="no"]') || ev.target === el) closeModal(); });
 }
 function toolTip(p) {
-  if (p.tool === 'box') return !(p.dims && p.dims.length) ? 'This page has no printed measurements – choose a page with them, or trace.' : !p.sel ? 'Drag a box around ONE drawing (plan view) and its measurements.' : 'Tap or swipe over the parts that get countertop (green). Drag outside the box to start a new one.';
+  if (p.tool === 'box') return !(p.dims && p.dims.length) ? 'This page has no printed measurements – choose a page with them, or trace.' : !p.sel ? 'Drag a box around ONE drawing (plan view) and its measurements.' : 'Green = countertop. Tap or swipe over fridge, range or gaps to remove them. Drag outside the box to start a new one.';
   if (p.tool === 'pick' && !(p.dims && p.dims.length)) return 'This page has no printed measurements – choose a page with them, or trace.';
   if (p.tool === 'pick') return !p.pick.length ? 'Tap the countertop\'s length on the plan (orange boxes).' : 'Length: ' + p.pick[0].text + '. Now tap its depth (width) – or use only this one.';
   if (p.tool === 'scale') return p.pts.length ? 'Click the other end of the known length.' : 'Click one end of a length you know (for example a wall or a written dimension line).';
@@ -901,6 +940,7 @@ function mountViewer() {
         const box = { x0: Math.min(dr[0][0], dr[1][0]), y0: Math.min(dr[0][1], dr[1][1]), x1: Math.max(dr[0][0], dr[1][0]), y1: Math.max(dr[0][1], dr[1][1]) };
         p.sel = analyzeBox(p, box, L.parseIn(S.settings.cut.defaultDepth) || 25.5);
         p.sel.zones = p.sel.h || p.sel.v ? selZones(p.sel) : [];
+        p.sel.zones.forEach(zn => { p.sel.marks[zn.id] = 1; });
         p.sel.base = selName(p, box);
         if (p.sel.zones.length) {
           const vw = $('#viewer'), fit = Math.min(1, (vw.clientWidth - 2) / p.w);
@@ -1174,17 +1214,39 @@ function fitChain(segs, total, bHint) {
 function bestChain(rows, horiz) {
   /* the segment row is the one with most dims; the total is a single dim in another row that is >= the segments' sum */
   if (!rows.length) return null;
-  const segRow = rows.slice().sort((a, b) => b.items.length - a.items.length)[0];
+  /* the run is the longest row that has 2+ measurements (ties: more measurements); a single long dim elsewhere is its total */
+  const rowSum = r => r.items.reduce((a, d) => a + d.inches, 0);
+  const multi = rows.filter(r => r.items.length > 1);
+  const segRow = multi.length ? multi.slice().sort((a, b) => (rowSum(b) - rowSum(a)) || (b.items.length - a.items.length))[0] : rows.slice().sort((a, b) => b.items.length - a.items.length)[0];
   const key = horiz ? (d => (d.x0 + d.x1) / 2) : (d => (d.y0 + d.y1) / 2);
   const segs = segRow.items.slice().sort((a, b) => key(a) - key(b)).map(d => ({ v: d.inches, c: key(d), text: d.text, d }));
   const sum = segs.reduce((a, s) => a + s.v, 0);
   let total = null;
-  rows.forEach(r => { if (r === segRow) return; r.items.forEach(d => { if (d.inches >= sum * 0.95 && (!total || d.inches > total.v) && segs.length > 1) total = { v: d.inches, c: key(d), text: d.text }; }); });
+  rows.forEach(r => { if (r === segRow) return; r.items.forEach(d => { if (d.inches >= sum * 0.95 && (!total || d.inches > total.v) && segs.length > 1) total = { v: d.inches, c: key(d), text: d.text, d }; }); });
   if (segs.length === 1) { /* a lone dimension may itself be the total of an outer row */
     const big = rows.flatMap(r => r.items).sort((a, b) => b.inches - a.inches)[0];
     if (big && big !== segs[0].d && big.inches > segs[0].v) return { rowK: segRow.k, segs, total: null, single: true };
   }
   return { rowK: segRow.k, segs, total };
+}
+const DEPTH_MIN = 17.7, DEPTH_MAX = 36.1, SMALL_PART = 6; /* inches: 450–915 mm counter depth; under ~150 mm = gable, filler or thickness */
+const inDepth = v => v >= DEPTH_MIN && v <= DEPTH_MAX;
+/* small parts (40 mm gables, fillers) don't make their own zone: they join the neighbour */
+function mergeSmall(c) {
+  if (!c || c.parts.length < 2) return;
+  for (let i = 0; i < c.parts.length && c.parts.length > 1; i++) {
+    const q = c.parts[i]; if (q.v >= SMALL_PART) continue;
+    const j = i > 0 ? i - 1 : i + 1, n = c.parts[j];
+    n.v += q.v; n.a0 = Math.min(n.a0, q.a0); n.a1 = Math.max(n.a1, q.a1); n.merged = (n.merged || 0) + 1;
+    if (q.deduced && !q.exact) n.estPart = true;
+    c.parts.splice(i, 1); i--;
+  }
+}
+/* split the first part of a run into the corner square + the rest, when the corner has no measurement of its own */
+function carveCorner(c, depth) {
+  const q = c.parts[0]; if (!q || !(depth > 0) || q.v <= depth * 1.25) return;
+  const mid = q.a0 + (q.a1 - q.a0) * depth / q.v;
+  c.parts.splice(0, 1, { v: depth, a0: q.a0, a1: mid, carved: true }, Object.assign({}, q, { v: q.v - depth, a0: mid, text: null }));
 }
 function analyzeBox(p, box, defaultDepth) {
   const inBox = d => { const cx = (d.x0 + d.x1) / 2, cy = (d.y0 + d.y1) / 2; return cx >= box.x0 && cx <= box.x1 && cy >= box.y0 && cy <= box.y1; };
@@ -1192,31 +1254,55 @@ function analyzeBox(p, box, defaultDepth) {
   const H = ds.filter(d => !d.vert), V = ds.filter(d => d.vert);
   const th = ds.length ? ds.reduce((a, d) => a + Math.min(d.x1 - d.x0, d.y1 - d.y0), 0) / ds.length : 10;
   const hRows = clusterBy(H, d => (d.y0 + d.y1) / 2, th * 0.9), vRows = clusterBy(V, d => (d.x0 + d.x1) / 2, th * 0.9);
-  const hc = bestChain(hRows, true), vc = bestChain(vRows, false);
-  const res = { box, h: null, v: null, notes: [], marks: {}, cornerSide: null, depthH: null, depthV: null, defaultDepth };
+  let hc = bestChain(hRows, true), vc = bestChain(vRows, false);
+  const res = { box, h: null, v: null, notes: [], marks: {}, cornerSide: null, depthH: null, depthV: null, depthSrcH: '', depthSrcV: '', defaultDepth };
+  const used = c => c ? c.segs.map(s => s.d).concat(c.total ? [c.total.d] : []) : [];
+  const chainLen = c => c ? (c.total ? c.total.v : c.segs.reduce((a, s2) => a + s2.v, 0)) : 0;
+  /* a short perpendicular chain is the counter depth, not a run */
+  const lenH = chainLen(hc), lenV = chainLen(vc);
+  const isDepth = (c, len, other) => c && other && (len <= DEPTH_MAX || (len <= 48 && other >= len * 1.5));
+  const near = list => list.length ? list.slice().sort((a, b) => Math.abs(a - defaultDepth) - Math.abs(b - defaultDepth))[0] : null;
+  let depthFromV = null, depthFromH = null;
+  if (isDepth(vc, lenV, lenH)) { depthFromV = vc.segs.length > 1 && lenV > DEPTH_MAX ? lenV : (near(V.map(d => d.inches).filter(inDepth)) || (lenV <= 48 ? lenV : null)); vc = null; }
+  else if (isDepth(hc, lenH, lenV)) { depthFromH = hc.segs.length > 1 && lenH > DEPTH_MAX ? lenH : (near(H.map(d => d.inches).filter(inDepth)) || (lenH <= 48 ? lenH : null)); hc = null; }
   const bScale = p.drawScale && p.vpScale ? p.vpScale * 72 / p.drawScale : 0; /* px per real inch */
   const fitH = hc && hc.segs.length ? fitChain(hc.segs, hc.total, bScale) : null;
   const fitV = vc && vc.segs.length ? fitChain(vc.segs, vc.total, fitH ? fitH.b : bScale) : null;
   const fitH2 = hc && !fitH && fitV ? fitChain(hc.segs, hc.total, fitV.b) : fitH;
   const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
-  if (fitH2 && !(hc.single && fitV && fitV.parts.length > 1)) res.h = Object.assign(fitH2, { rowK: hc.rowK, side: hc.rowK < cy ? 'top' : 'bottom' });
-  if (fitV && !(vc.single && fitH2 && fitH2.parts.length > 1)) res.v = Object.assign(fitV, { rowK: vc.rowK, side: vc.rowK < cx ? 'left' : 'right' });
-  if (!res.h && !res.v) { res.notes.push('No dimension chains found in the box. Draw the box around the drawing and its measurements.'); return res; }
-  /* depth from a lone perpendicular measurement when there is only one run */
-  if (res.h && !res.v && vc && vc.segs.length === 1) res.depthH = vc.segs[0].v;
-  if (res.v && !res.h && hc && hc.segs.length === 1) res.depthV = hc.segs[0].v;
-  /* order parts so the corner end comes first */
+  if (fitH2) res.h = Object.assign(fitH2, { rowK: hc.rowK, side: hc.rowK < cy ? 'top' : 'bottom' });
+  if (fitV) res.v = Object.assign(fitV, { rowK: vc.rowK, side: vc.rowK < cx ? 'left' : 'right' });
+  if (!res.h && !res.v) { res.notes.push('No dimension chains found in the box. Draw the box around the plan view and its measurements.'); return res; }
+  const only = res.h || res.v;
+  if (!(res.h && res.v) && depthFromV == null && depthFromH == null && only.parts.length === 1 && !only.total && inDepth(only.parts[0].v) && !(res.h ? H : V).some(d => d.inches > DEPTH_MAX)) {
+    res.notes.push('Only the depth (' + f2(only.parts[0].v) + '") is shown on this drawing – the length is missing. Type this piece in "Type the measurements".'); res.h = res.v = null; return res;
+  }
+  mergeSmall(res.h); mergeSmall(res.v);
+  /* depth candidates: measurements in the box that are not part of the chains and look like a counter depth (450–915 mm) */
+  const usedH = used(hc), usedV = used(vc);
+  const extraV = V.filter(d => !usedV.includes(d) && inDepth(d.inches)).map(d => d.inches);
+  const extraH = H.filter(d => !usedH.includes(d) && inDepth(d.inches)).map(d => d.inches);
+  const pick = near;
   if (res.h && res.v) {
     if (res.v.side === 'right') res.h.parts.reverse();
     if (res.h.side === 'bottom') res.v.parts.reverse();
     res.corner = true;
-    res.depthH = res.v.parts[0].v; res.depthV = res.h.parts[0].v;
-    const lenH = res.h.total || res.h.parts.reduce((a, q) => a + q.v, 0), lenV = res.v.total || res.v.parts.reduce((a, q) => a + q.v, 0);
-    res.cornerSide = lenH >= lenV ? 'h' : 'v';
+    let dH = pick(extraV), sH = 'plan'; if (dH == null && inDepth(res.v.parts[0].v)) dH = res.v.parts[0].v;
+    let dV = pick(extraH), sV = 'plan'; if (dV == null && inDepth(res.h.parts[0].v)) dV = res.h.parts[0].v;
+    if (dH == null && dV != null) { dH = dV; sH = 'other run'; } if (dV == null && dH != null) { dV = dH; sV = 'other run'; }
+    if (dH == null) { dH = dV = defaultDepth; sH = sV = 'default'; }
+    res.depthH = dH; res.depthV = dV; res.depthSrcH = sH; res.depthSrcV = sV;
+    carveCorner(res.h, res.depthV); carveCorner(res.v, res.depthH);
+    const lH = res.h.parts.reduce((a, q) => a + q.v, 0), lV = res.v.parts.reduce((a, q) => a + q.v, 0);
+    res.cornerSide = lH >= lV ? 'h' : 'v';
+  } else if (res.h) {
+    const d = depthFromV != null ? depthFromV : pick(extraV);
+    res.depthH = d != null ? d : defaultDepth; res.depthSrcH = d != null ? 'plan' : 'default';
+  } else {
+    const d = depthFromH != null ? depthFromH : pick(extraH);
+    res.depthV = d != null ? d : defaultDepth; res.depthSrcV = d != null ? 'plan' : 'default';
   }
-  if (res.h && res.depthH == null) res.depthH = defaultDepth;
-  if (res.v && res.depthV == null) res.depthV = defaultDepth;
-  [res.h, res.v].forEach(c => { if (c && c.note) res.notes.push(c.note); });
+  [res.h, res.v].forEach(c => { if (c && c.note) res.notes.push(c.note); if (c && c.parts.some(q => (q.deduced && !q.exact) || q.estPart)) res.notes.push('Some values were estimated from the drawing (marked est.) – check them.'); });
   return res;
 }
 /* zones in image px: one per part; with a corner, part 0 of both runs is the shared corner square */
@@ -1293,10 +1379,12 @@ function selPanel() {
   if (!sl.h && !sl.v) { el.innerHTML = '<div class="note w" style="margin-top:10px">' + esc(sl.notes[0] || 'No measurements found in the box.') + '</div>'; return; }
   const chain = (c, name) => { if (!c) return ''; const sum = c.parts.reduce((a, q) => a + q.v, 0); return '<div style="font-size:14px"><b>' + name + ' (' + esc(c.side) + '):</b> ' + c.parts.map(q => '<span style="' + (q.deduced ? 'color:#8A3F06;font-weight:600' : '') + '">' + esc(partLabel(p, q)) + '</span>').join(' · ') + (c.total ? ' = ' + esc(partLabel(p, { v: c.total })) + (c.ok ? ' <span class="tag ok">✓ adds up</span>' : ' <span class="tag w">check total</span>') : ' <span class="hint">(no total shown – ' + esc(partLabel(p, { v: sum })) + ')</span>') + '</div>'; };
   const ps = selPieces(sl, sl.base);
-  const dep = (k, c) => c ? '<label class="f" style="display:flex;align-items:center;gap:8px">Depth of ' + esc(c.side) + ' run (in)<input data-seldepth="' + k + '" value="' + f2(k === 'H' ? sl.depthH : sl.depthV) + '" inputmode="decimal" style="width:90px;height:38px"></label>' : '';
+  const dep = (k, c) => { if (!c) return ''; const v = k === 'H' ? sl.depthH : sl.depthV, src = k === 'H' ? sl.depthSrcH : sl.depthSrcV;
+    return '<div style="display:flex;flex-direction:column;gap:6px"><label class="f" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Depth of ' + esc(c.side) + ' run (in)<input data-seldepth="' + k + '" value="' + f2(v) + '" inputmode="decimal" style="width:90px;height:38px"><span class="hint">' + (src === 'plan' ? 'from the plan' : src === 'other run' ? 'same as the other run' : src === 'default' ? 'default – check it' : 'typed') + '</span></label>' +
+      '<div class="row" style="gap:6px">' + [24, 25.5, 26, 30].map(x => '<button class="btn sm' + (Math.abs(v - x) < 0.01 ? ' p' : '') + '" data-act="selDepth" data-k="' + k + '" data-v="' + x + '">' + x + '"</button>').join('') + '</div></div>'; };
   el.innerHTML = '<div class="card" style="margin-top:10px;display:flex;flex-direction:column;gap:10px;border-color:#2C7A9E"><div class="row"><h3 class="sp">' + esc(sl.base) + ' – measurements read</h3><button class="btn sm ghost" data-act="selClear">Clear box</button></div>' +
     chain(sl.h, 'Across') + chain(sl.v, 'Down') + (sl.notes.length ? '<div class="note w">' + sl.notes.map(esc).join('<br>') + '</div>' : '') +
-    '<p class="hint" style="margin:0">Orange values were worked out from the total. Tap or swipe over the parts that get countertop; stove, fridge and gaps stay unmarked and split the pieces.</p>' +
+    '<p class="hint" style="margin:0"><b>Every part is marked (green).</b> Tap the ones with no countertop – fridge, range, open gaps – to remove them; they split the pieces. Orange values were worked out from the total.</p>' +
     '<div class="row" style="gap:12px">' + dep('H', sl.h) + dep('V', sl.v) + (sl.corner ? '<button class="btn sm" data-act="selCorner">Corner goes to: ' + esc(sl.cornerSide === 'h' ? sl.h.side : sl.v.side) + ' run – switch</button>' : '') + '</div>' +
     (ps.length ? '<table style="font-size:14px"><thead><tr><th>Piece</th><th class="num">Length (in)</th><th class="num">Depth (in)</th><th class="num">Sq ft</th></tr></thead><tbody>' + ps.map(q => '<tr><td>' + esc(q.label) + '</td><td class="num">' + f2(q.len) + '</td><td class="num">' + f2(q.depth) + '</td><td class="num">' + f2(q.sqft) + '</td></tr>').join('') + '<tr><td><b>Total</b></td><td></td><td></td><td class="num"><b>' + f2(ps.reduce((a, q) => a + q.sqft, 0)) + '</b></td></tr></tbody></table><button class="btn p" data-act="selAdd">Add ' + ps.length + ' piece' + (ps.length > 1 ? 's' : '') + ' and review</button>' : '<p class="hint" style="margin:0">No parts marked yet.</p>') + '</div>';
 }
@@ -1401,23 +1489,34 @@ function stPieces(e) {
     '<label class="f">Slab length (in)<input data-b="m:' + m.id + ':L" value="' + esc(m.L) + '" inputmode="decimal"></label><label class="f">Slab width (in)<input data-b="m:' + m.id + ':W" value="' + esc(m.W) + '" inputmode="decimal"></label></div>' +
     '<label class="f">Price per slab ($)<input data-b="m:' + m.id + ':price" value="' + esc(m.price) + '" inputmode="decimal"></label>' +
     '<button class="btn sm ghost" style="align-self:flex-start" data-act="saveLib" data-id="' + esc(m.id) + '">Save to my materials</button></div>').join('');
-  const rows = e.pieces.map((p, i) => '<tr><td class="full" style="min-width:190px"><div class="row" style="gap:6px;flex-wrap:nowrap"><input data-b="p:' + p.id + ':name" value="' + esc(p.name) + '" aria-label="Area name" data-rr-blur>' + (p.warn ? '<button class="tag w" style="border:0;cursor:pointer" data-act="okWarn" data-id="' + esc(p.id) + '" title="' + esc(p.warnText || 'Please check') + '">Check ✓</button>' : '') + '</div></td>' +
-    '<td style="min-width:120px"><input data-b="p:' + p.id + ':zone" value="' + esc(p.zone || '') + '" placeholder="' + esc(L.zoneOf(Object.assign({}, p, { zone: '' }))) + '" aria-label="Area group (for vein direction)"></td>' +
+  const groups = [];
+  e.pieces.forEach(p => { const z = L.zoneOf(p); let g = groups.find(x => x.z === z); if (!g) groups.push(g = { z, ps: [] }); g.ps.push(p); });
+  const row = p => {
+    const k = L.kindOf(p), top = k === 'CTP', n = L.qty(p);
+    return '<tr><td class="full" style="min-width:170px"><div class="row" style="gap:6px;flex-wrap:nowrap"><input data-b="p:' + p.id + ':name" value="' + esc(p.name) + '" aria-label="Piece name" data-rr-blur>' + (p.warn ? '<button class="tag w" style="border:0;cursor:pointer" data-act="okWarn" data-id="' + esc(p.id) + '" title="' + esc(p.warnText || 'Please check') + '">Check ✓</button>' : '') + '</div></td>' +
+    '<td style="min-width:150px"><select data-b="p:' + p.id + ':kind" aria-label="Type of piece">' + Object.entries(L.KINDS).map(([kk, v]) => '<option value="' + kk + '"' + (kk === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></td>' +
+    '<td style="min-width:90px;width:100px"><input data-b="p:' + p.id + ':zone" value="' + esc(p.zone || '') + '" placeholder="' + esc(L.zoneOf(Object.assign({}, p, { zone: '' }))) + '" aria-label="Area (e.g. MW-9). Same area keeps the vein in one direction" data-rr-blur></td>' +
     (L.shapeInfo(p) ? '<td colspan="2" class="full" style="width:200px"><div class="row" style="gap:6px;flex-wrap:nowrap"><span style="font-size:13px">' + esc(L.pieceDims(p)) + '</span><button class="btn sm" data-act="editShape" data-id="' + esc(p.id) + '">Edit shape</button></div></td>' :
-    '<td style="width:100px"><input data-b="p:' + p.id + ':len" value="' + esc(p.len) + '" inputmode="decimal" aria-label="Length in inches" style="text-align:right"></td>' +
-    '<td style="width:100px"><input data-b="p:' + p.id + ':wid" value="' + esc(p.wid) + '" inputmode="decimal" aria-label="Width in inches" style="text-align:right"></td>') +
-    '<td class="num" style="font-weight:700;width:80px" id="sf-' + esc(p.id) + '">' + f2(L.pieceSqft(p)) + (p.area || L.shapeInfo(p) ? '<div class="hint" style="margin:0;font-weight:400">exact shape</div>' : '') + '</td>' +
-    '<td style="min-width:170px"><select data-b="p:' + p.id + ':matId" aria-label="Material">' + matOptions(e, p.matId) + '</select></td>' +
-    '<td style="min-width:140px"><select data-b="p:' + p.id + ':edge" aria-label="Edge profile">' + EDGES.map(x => '<option' + (x === p.edge ? ' selected' : '') + ' value="' + x + '">' + (x === 'Eased' ? 'Eased (included)' : x) + '</option>').join('') + '</select></td>' +
-    '<td style="width:110px">' + (L.isExtraEdge(p) ? '<input data-b="p:' + p.id + ':edgeLf" value="' + esc(p.edgeLf) + '" inputmode="decimal" aria-label="Special edge, linear feet" placeholder="lin ft" style="text-align:right">' : '<span class="hint">—</span>') + '</td>' +
-    '<td style="width:44px"><button class="icon" aria-label="Remove ' + esc(p.name) + '" data-act="delPiece" data-id="' + esc(p.id) + '">' + trashSvg + '</button></td></tr>').join('');
+    '<td style="width:90px"><input data-b="p:' + p.id + ':len" value="' + esc(p.len) + '" inputmode="decimal" aria-label="Length in inches" style="text-align:right"></td>' +
+    '<td style="width:90px"><input data-b="p:' + p.id + ':wid" value="' + esc(p.wid) + '" inputmode="decimal" aria-label="Width in inches" style="text-align:right"></td>') +
+    '<td class="num" style="font-weight:700;width:80px"><span id="sf-' + esc(p.id) + '">' + f2(L.pieceSqft(p)) + '</span>' + (n > 1 ? '<div class="hint" style="margin:0;font-weight:400">× ' + n + '</div>' : (p.area || L.shapeInfo(p) ? '<div class="hint" style="margin:0;font-weight:400">exact shape</div>' : '')) + '</td>' +
+    '<td style="min-width:160px"><select data-b="p:' + p.id + ':matId" aria-label="Material">' + matOptions(e, p.matId) + '</select></td>' +
+    '<td style="min-width:130px">' + (top ? '<select data-b="p:' + p.id + ':edge" aria-label="Edge profile">' + EDGES.map(x => '<option' + (x === p.edge ? ' selected' : '') + ' value="' + x + '">' + (x === 'Eased' ? 'Eased (included)' : x) + '</option>').join('') + '</select>' + (L.isExtraEdge(p) ? '<input data-b="p:' + p.id + ':edgeLf" value="' + esc(p.edgeLf) + '" inputmode="decimal" aria-label="Special edge, linear feet" placeholder="lin ft" style="text-align:right;margin-top:4px">' : '') : '<span class="hint">—</span>') + '</td>' +
+    '<td style="min-width:150px">' + (top ? '<div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-act="addBsp" data-id="' + esc(p.id) + '" title="Add a backsplash along this counter">+ Backsplash</button><button class="btn sm" data-act="addEdges" data-id="' + esc(p.id) + '" title="Add 1-inch edge strips for the exposed edges">+ Edges</button></div>' : '') + '</td>' +
+    '<td style="width:44px"><button class="icon" aria-label="Remove ' + esc(p.name) + '" data-act="delPiece" data-id="' + esc(p.id) + '">' + trashSvg + '</button></td></tr>';
+  };
+  const rows = groups.map(g => {
+    const qs = [...new Set(g.ps.map(L.qty))], q = qs.length === 1 ? qs[0] : '';
+    const tot = g.ps.reduce((a, p) => a + L.pieceTotal(p), 0);
+    return '<tr class="grp"><td colspan="11" class="full"><div class="row" style="gap:10px"><b style="font-size:15px">' + esc(g.z) + '</b><span class="hint">' + g.ps.length + ' piece' + (g.ps.length > 1 ? 's' : '') + '</span><label class="row" style="gap:6px;font-size:14px;flex-wrap:nowrap">Quantity ×<input data-zq="' + esc(g.z) + '" value="' + q + '" inputmode="numeric" aria-label="How many times this area repeats (e.g. 23 rooms)" style="width:64px;height:34px;text-align:right"></label><b style="margin-left:8px">' + f2(tot) + ' sq ft' + (q > 1 ? ' total' : '') + '</b></div></td></tr>' + g.ps.map(row).join('');
+  }).join('');
   const c = quick(e);
   return '<datalist id="libmats">' + lib.map(m => '<option value="' + esc(m.name) + '">').join('') + '</datalist>' +
-    '<div class="row"><div class="sp" style="flex:1 1 360px"><h1>Review the pieces</h1><p class="hint" style="font-size:15px">Inches – fractions work (92 3/4). Every value can be changed; square feet update instantly.</p></div></div>' +
+    '<div class="row"><div class="sp" style="flex:1 1 360px"><h1>Review the pieces</h1><p class="hint" style="font-size:15px">Inches – fractions work (92 3/4). Pieces are grouped by area (MW-9, Kitchen…). Set <b>Quantity ×</b> when an area repeats (e.g. 23 rooms). Use <b>+ Backsplash</b> and <b>+ Edges</b> on each countertop.</p></div></div>' +
     '<section style="display:flex;flex-direction:column;gap:12px"><div class="row"><h2 class="sp">Materials in this estimate</h2>' + (lib.length ? '<select data-act-change="addLibMat" aria-label="Add a saved material" style="width:auto;min-width:220px"><option value="">+ Add a saved material…</option>' + lib.map(m => '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>').join('') + '</select>' : '') + '<button class="btn" data-act="addMat">' + plusSvg + 'New material</button></div><div class="row" style="align-items:stretch">' + mats + '</div></section>' +
     (e.pieces.some(p => p.warn) ? '<div class="note w"><b>Some pieces need checking.</b> Compare them with the drawing, fix any value, then press <b>Check ✓</b> to confirm.</div>' : '') +
     '<section class="card" style="padding:0"><div class="row" style="padding:14px 16px;border-bottom:1px solid var(--line)"><h2 class="sp">Pieces (' + e.pieces.length + ')</h2><button class="btn" data-act="addPiece">' + plusSvg + 'Rectangle</button>' + ['L', 'U', 'angled'].map(t => '<button class="btn" data-act="addShape" data-t="' + t + '">' + plusSvg + L.SHAPES[t] + '</button>').join('') + '</div>' +
-    (e.pieces.length ? '<div class="scroll"><table class="pieces" style="min-width:1000px"><thead><tr><th style="padding-left:8px">Area name</th><th title="Pieces in the same area keep the vein in one direction">Area group</th><th>Length (in)</th><th>Width (in)</th><th class="num">Sq ft</th><th>Material</th><th>Edge profile</th><th>Special edge</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="empty">No pieces yet. Read a plan in step 2, or add a rectangle or shape.</div>') + '</section>' +
+    (e.pieces.length ? '<div class="scroll"><table class="pieces" style="min-width:1160px"><thead><tr><th style="padding-left:8px">Piece</th><th>Type</th><th title="Pieces in the same area keep the vein in one direction">Area</th><th>Length (in)</th><th>Width (in)</th><th class="num">Sq ft</th><th>Material</th><th>Edge profile</th><th>Add</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="empty">No pieces yet. Read a plan in step 2, or add a rectangle or shape.</div>') + '</section>' +
     '<div class="g"><div class="card"><div class="kl">Pieces</div><div class="kpi">' + e.pieces.length + '</div></div><div class="card"><div class="kl">Total area</div><div class="kpi" id="k-sqft">' + f2(c.sqft) + ' sq ft</div></div><div class="card"><div class="kl">Special edge</div><div class="kpi" id="k-lf">' + (Math.round(c.edgeLf * 10) / 10) + ' lin ft</div></div></div>' +
     navBtns(2, 4, 'Next: Cutting Form');
 }
@@ -1430,6 +1529,11 @@ function slabSvg(sl, Lw, Wh, margin, zoneIdx, title, dashed) {
     const lab = r.item.label + (r.item.part ? ' (' + r.item.part + ')' : ''), dims = f2(Math.max(r.item.l, r.item.w)) + ' × ' + f2(Math.min(r.item.l, r.item.w));
     const fs = Math.max(2.2, Math.min(4.6, h / 4.2, w / (Math.max(lab.length, dims.length) * 0.62)));
     const k = r.item.cut || 0, shapeEl = k ? '<polygon points="' + [[x + k, y], [x + w - k, y], [x + w, y + k], [x + w, y + h - k], [x + w - k, y + h], [x + k, y + h], [x, y + h - k], [x, y + k]].map(q => q.join(',')).join(' ') + '" fill="' + col + '" fill-opacity=".18" stroke="' + col + '" stroke-width=".45"/><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="none" stroke="' + col + '" stroke-width=".25" stroke-dasharray="1 1"/>' : '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + col + '" fill-opacity=".18" stroke="' + col + '" stroke-width=".45"/>';
+    const thin = Math.min(w, h) < 6 && Math.max(w, h) > Math.min(w, h) * 3;
+    if (thin) {
+      const vert = h > w, len = vert ? h : w, th = vert ? w : h, t = lab + ' · ' + dims + '"', f = Math.max(1.2, Math.min(th * 0.75, 3.2, len / (t.length * 0.6)));
+      return '<g>' + shapeEl + '<text x="' + (x + w / 2) + '" y="' + (y + h / 2) + '" text-anchor="middle" dominant-baseline="central" font-size="' + f + '" font-weight="700" fill="#2B2B2B"' + (vert ? ' transform="rotate(-90 ' + (x + w / 2) + ' ' + (y + h / 2) + ')"' : '') + '>' + esc(t) + '</text></g>';
+    }
     return '<g>' + shapeEl + (r.item.part ? '<line x1="' + (x + w) + '" y1="' + y + '" x2="' + (x + w) + '" y2="' + (y + h) + '" stroke="#B42318" stroke-width=".6" stroke-dasharray="1.6 1"/>' : '') +
       '<text x="' + (x + w / 2) + '" y="' + (y + h / 2 - fs * 0.15) + '" text-anchor="middle" font-size="' + fs + '" font-weight="700" fill="#2B2B2B">' + esc(lab) + '</text><text x="' + (x + w / 2) + '" y="' + (y + h / 2 + fs * 1.05) + '" text-anchor="middle" font-size="' + fs * 0.85 + '" fill="#3D3D3D">' + esc(dims) + '"</text></g>';
   }).join('');
@@ -1516,7 +1620,7 @@ function vSetup() {
     '<section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Company logo</h2><div class="row" style="align-items:stretch"><label class="drop" for="logo" style="flex:1 1 300px;flex-direction:column;justify-content:center;text-align:center"><b>Drag your logo here, or browse</b><span class="hint" style="margin:0">PNG, JPG or SVG · a transparent background looks best</span><input id="logo" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hide"></label><div style="display:flex;flex-direction:column;gap:8px"><span class="kl">On your estimates</span><div class="logoBox" style="width:200px;height:100px">' + (s.logo ? '<img src="' + esc(s.logo) + '" alt="Your logo">' : 'No logo yet') + '</div>' + (s.logo ? '<button class="btn sm danger" data-act="rmLogo">Remove logo</button>' : '') + '</div></div></section>' +
     '<section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Company details</h2><div class="g"><label class="f">Company name' + b('company.name', c.name) + '</label><label class="f">Sales phone' + b('company.phone1', c.phone1) + '</label><label class="f">Office phone' + b('company.phone2', c.phone2) + '</label><label class="f">Email' + b('company.email', c.email, 'type="email"') + '</label><label class="f">Website' + b('company.web', c.web) + '</label><label class="f">GST number' + b('company.gstNo', c.gstNo) + '</label></div><label class="f">Address' + b('company.address', c.address) + '</label></section>' +
     '<section class="card" style="display:flex;flex-direction:column;gap:14px"><h2>Pricing defaults</h2><div class="g"><label class="f">Fabrication rate ($ / sq ft)' + b('rates.fab', s.rates.fab, 'inputmode="decimal"') + '</label><label class="f">Special edge rate ($ / lin ft)' + b('rates.edge', s.rates.edge, 'inputmode="decimal"') + '<p class="hint">Eased edge is always included.</p></label><label class="f">GST (%)' + b('rates.gst', s.rates.gst, 'inputmode="decimal"') + '</label><label class="f">Default remnant rate ($ / sq ft)' + b('rates.remnant', s.rates.remnant, 'inputmode="decimal" placeholder="Set your rate"') + '</label></div></section>' +
-    '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Cutting rules</h2><div class="g"><label class="f">Saw cut between pieces (in)' + b('cut.kerf', s.cut.kerf, 'inputmode="decimal"') + '</label><label class="f">Edge trim – natural stone (in)' + b('cut.margin', s.cut.margin, 'inputmode="decimal"') + '<p class="hint">Quartz and solid surface: no trim.</p></label><label class="f">Default counter depth (in)' + b('cut.defaultDepth', s.cut.defaultDepth, 'inputmode="decimal"') + '<p class="hint">Used by Select drawing when the plan shows no depth.</p></label></div><label class="chk"><input type="checkbox" data-b="s:cut.useRemnants" ' + (s.cut.useRemnants !== false ? 'checked' : '') + '>Check remnants before using a new slab</label><p class="hint" style="margin:0">Veined stone: pieces in the same area group (kitchen, each bathroom…) keep the vein in one direction; seams are cut across the vein.</p></section>' +
+    '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Cutting rules</h2><div class="g"><label class="f">Saw cut between pieces (in)' + b('cut.kerf', s.cut.kerf, 'inputmode="decimal"') + '</label><label class="f">Edge trim – natural stone (in)' + b('cut.margin', s.cut.margin, 'inputmode="decimal"') + '<p class="hint">Quartz and solid surface: no trim.</p></label><label class="f">Default counter depth (in)' + b('cut.defaultDepth', s.cut.defaultDepth, 'inputmode="decimal"') + '<p class="hint">Used by Select drawing when the plan shows no depth.</p></label><label class="f">Edge strip height (in)' + b('cut.stripH', s.cut.stripH == null ? 1 : s.cut.stripH, 'inputmode="decimal"') + '<p class="hint">Size of the strips added with + Edges.</p></label></div><label class="chk"><input type="checkbox" data-b="s:cut.useRemnants" ' + (s.cut.useRemnants !== false ? 'checked' : '') + '>Check remnants before using a new slab</label><p class="hint" style="margin:0">Veined stone: pieces in the same area group (kitchen, each bathroom…) keep the vein in one direction; seams are cut across the vein.</p></section>' +
     '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Estimate numbering</h2><label class="chk"><input type="checkbox" data-b="s:num.auto" data-rr ' + (s.num.auto ? 'checked' : '') + '>Suggest the next number automatically</label>' + (s.num.auto ? '<div class="g3"><label class="f">Prefix (optional)' + b('num.prefix', s.num.prefix, 'placeholder="e.g. WPS-"') + '</label><label class="f">Next number' + b('num.next', s.num.next, 'inputmode="numeric"') + '</label><label class="f">Suffix (optional)' + b('num.suffix', s.num.suffix) + '</label></div>' : '<p class="hint" style="margin:0">The Estimate # starts empty – type any number or format.</p>') + '<label class="chk"><input type="checkbox" data-b="s:num.warnDup" ' + (s.num.warnDup ? 'checked' : '') + '>Warn me if a number is already used</label><p class="hint" style="margin:0">The number can always be edited on each estimate.</p></section>' +
     '<section class="card" style="padding:0"><div class="row" style="padding:16px 20px"><div class="sp"><h2>My materials</h2><p class="hint" style="margin:0">Saved stones you can add to any estimate in one click.</p></div><button class="btn" data-act="addLib">' + plusSvg + 'Add material</button></div>' + (s.materials.length ? '<div class="scroll"><table class="pieces" style="min-width:760px"><thead><tr><th style="padding-left:8px">Name</th><th>Stone type</th><th>Veining</th><th>Slab L (in)</th><th>Slab W (in)</th><th>Price / slab</th><th></th></tr></thead><tbody>' + lib + '</tbody></table></div>' : '<div class="empty" style="padding:20px">No saved materials yet.</div>') + '</section>' +
     '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Terms &amp; conditions</h2><label class="hide" for="terms">Terms and conditions</label><textarea id="terms" data-b="s:terms" rows="8">' + esc(s.terms) + '</textarea></section>' +
@@ -1545,7 +1649,7 @@ document.addEventListener('input', ev => {
   const el = ev.target;
   if (el.matches('[data-q]')) { S.q = el.value; const pos = el.selectionStart; render(); const n = $('[data-q]'); n.focus(); n.setSelectionRange(pos, pos); return; }
   if (el.matches('[data-rq]')) { S.rq = el.value; const pos = el.selectionStart; render(); const n = $('[data-rq]'); n.focus(); n.setSelectionRange(pos, pos); return; }
-  if (el.matches('[data-seldepth]')) { const sl = S.plan && S.plan.sel, v = L.parseIn(el.value); if (sl && v > 0) { if (el.dataset.seldepth === 'H') sl.depthH = v; else sl.depthV = v; sl.zones = selZones(sl); drawViewer(); const t = document.querySelector('#selpanel table'); if (t) { const y = el.value, k = el.dataset.seldepth; selPanel(); const n = document.querySelector('[data-seldepth="' + k + '"]'); if (n) { n.focus(); n.value = y; } } } return; }
+  if (el.matches('[data-seldepth]')) { const sl = S.plan && S.plan.sel, v = L.parseIn(el.value); if (sl && v > 0) { if (el.dataset.seldepth === 'H') { sl.depthH = v; sl.depthSrcH = 'typed'; } else { sl.depthV = v; sl.depthSrcV = 'typed'; } sl.zones = selZones(sl); drawViewer(); const t = document.querySelector('#selpanel table'); if (t) { const y = el.value, k = el.dataset.seldepth; selPanel(); const n = document.querySelector('[data-seldepth="' + k + '"]'); if (n) { n.focus(); n.value = y; } } } return; }
   if (el.matches('[data-fname]')) { S.plan.found[+el.dataset.fname].name = el.value; return; }
   if (!el.dataset.b || el.tagName === 'SELECT' || el.type === 'checkbox') return;
   applyInput(el);
@@ -1554,7 +1658,7 @@ document.addEventListener('input', ev => {
   if (el.dataset.b === 'e:customer.name' || el.dataset.b === 'e:customer.company' || el.dataset.b === 'e:number') { $('#stepbar').innerHTML = stepBar(); }
   if (el.dataset.b.startsWith('s:company.name')) brand();
 });
-function quick(e) { return { sqft: e.pieces.reduce((a, p) => a + L.pieceSqft(p), 0), edgeLf: e.pieces.filter(L.isExtraEdge).reduce((a, p) => a + (L.parseIn(p.edgeLf) || 0), 0) }; }
+function quick(e) { return { sqft: e.pieces.reduce((a, p) => a + L.pieceTotal(p), 0), edgeLf: e.pieces.filter(L.isExtraEdge).reduce((a, p) => a + (L.parseIn(p.edgeLf) || 0) * L.qty(p), 0) }; }
 function liveStats() {
   const e = S.est[S.cur]; if (!e) return;
   e.pieces.forEach(p => { const c = document.getElementById('sf-' + p.id); if (c && !p.area && !L.shapeInfo(p)) c.textContent = f2(L.pieceSqft(p)); });
@@ -1573,6 +1677,7 @@ document.addEventListener('change', async ev => {
   if (el.matches('[data-found]')) { S.plan.found[+el.dataset.found].sel = el.checked; return; }
   if (el.matches('[data-plan]')) { S.plan[el.dataset.plan] = el.value; refreshFound(); render(); return; }
   if (el.matches('[data-act-change="addLibMat"]')) { const lib = S.settings.materials.find(m => m.id === el.value); if (lib) { S.est[S.cur].materials.push(newMaterialFrom(lib)); touch(); render(); } return; }
+  if (el.matches('[data-zq]')) { const e = S.est[S.cur], z = el.dataset.zq, q = Math.max(1, Math.round(+el.value) || 1); e.pieces.forEach(p => { if (L.zoneOf(p) === z) p.qty = q; }); touch(); const y = scrollY; render(); scrollTo(0, y); return; }
   if (!el.dataset.b) return;
   if (el.tagName === 'SELECT' || el.type === 'checkbox') { applyInput(el); if (el.dataset.b.startsWith('s:') && !el.hasAttribute('data-rr')) return; const y = scrollY; render(); scrollTo(0, y); return; }
   if (el.hasAttribute('data-rr-blur')) { const y = scrollY; setTimeout(() => { if (!document.activeElement || !document.activeElement.dataset.b || !document.activeElement.closest('#app')) { render(); scrollTo(0, y); } else { $('#stepbar').innerHTML = S.view === 'estimate' ? stepBar() : ''; } }, 0); }
@@ -1588,12 +1693,13 @@ document.addEventListener('click', async ev => {
   else if (a === 'delEst') { const x = S.est[id]; if (await ask('Delete estimate?', 'Estimate ' + (x.number || '') + ' for ' + custName(x) + ' will be deleted. This can\'t be undone.', 'Delete', true)) { Object.values(S.rem).forEach(r => { if (r.reservedFor === id) { r.status = 'available'; r.reservedFor = ''; persist('r', r.id); } }); delete S.est[id]; persist('e', id); render(); } }
   else if (a === 'pdf') makePdf(S.est[id]);
   else if (a === 'tool') { S.plan.tool = b.dataset.t; S.plan.pts = []; S.plan.pick = []; render(); }
+  else if (a === 'selDepth') { const sl = S.plan.sel; if (sl) { const v = +b.dataset.v; if (b.dataset.k === 'H') { sl.depthH = v; sl.depthSrcH = 'typed'; } else { sl.depthV = v; sl.depthSrcV = 'typed'; } sl.zones = selZones(sl); drawViewer(); selPanel(); } }
   else if (a === 'selClear') { S.plan.sel = null; drawViewer(); selPanel(); }
   else if (a === 'selCorner') { const sl = S.plan.sel; if (sl) { sl.cornerSide = sl.cornerSide === 'h' ? 'v' : 'h'; drawViewer(); selPanel(); } }
   else if (a === 'selAdd') {
     const sl = S.plan.sel; if (!sl) return; const ps = selPieces(sl, sl.base);
     const shaky = c => c && (!c.ok || c.parts.some(q => q.deduced && !q.exact));
-    ps.forEach(q => e.pieces.push({ id: uid(), name: q.label, zone: '', len: f2(q.len), wid: f2(q.depth), area: '', matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: shaky(q.run === 'h' ? sl.h : sl.v), warnText: 'From Select drawing – some values were estimated, please check.' }));
+    ps.forEach(q => e.pieces.push({ id: uid(), name: q.label, zone: sl.base, kind: 'CTP', qty: 1, len: f2(q.len), wid: f2(q.depth), area: '', matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: shaky(q.run === 'h' ? sl.h : sl.v), warnText: 'From Select drawing – some values were estimated, please check.' }));
     touch(); S.plan.sel = null; S.step = 3; render(); scrollTo(0, 0); toast(ps.length + ' piece(s) added. Check them below.');
   }
   else if (a === 'usePick1') { if (S.plan.pick.length === 1) pickPiece(); }
@@ -1608,6 +1714,8 @@ document.addEventListener('click', async ev => {
   else if (a === 'editShape') shapeModal(id);
   else if (a === 'addFound') { const sel = S.plan.found.filter(f => f.sel); sel.forEach(f => e.pieces.push({ id: uid(), name: f.name, zone: '', len: f2(f.len), wid: f2(f.wid), area: f.isRect ? '' : f2(f.sqft), matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: false })); touch(); if (sel.length) { S.step = 3; render(); toast(sel.length + ' piece(s) added. Check them below.'); } else toast('Select at least one piece.'); }
   else if (a === 'addPiece') { e.pieces.push({ id: uid(), name: 'Piece ' + (e.pieces.length + 1), zone: '', len: '', wid: '', area: '', matId: (e.materials[0] || {}).id || '', edge: 'Eased', edgeLf: '', warn: false }); touch(); render(); const ins = document.querySelectorAll('[data-b$=":name"]'); if (ins.length) { const n = ins[ins.length - 1]; n.focus(); n.select(); } }
+  else if (a === 'addBsp') { const p = e.pieces.find(x => x.id === id); if (p) bspModal(e, p); }
+  else if (a === 'addEdges') { const p = e.pieces.find(x => x.id === id); if (p) edgesModal(e, p); }
   else if (a === 'delPiece') { e.pieces = e.pieces.filter(p => p.id !== id); if (S.plan && S.plan.shapes) S.plan.shapes = S.plan.shapes.filter(s => s.pieceId !== id); touch(); render(); }
   else if (a === 'okWarn') { const p = e.pieces.find(x => x.id === id); if (p) { p.warn = false; touch(); render(); } }
   else if (a === 'addMat') { e.materials.push(newMaterialFrom(null)); touch(); render(); }
@@ -1709,7 +1817,7 @@ async function makePdf(e) {
   e.pieces.forEach(p => {
     if (y > H - 120) newPage();
     font(9, 'normal'); T(doc.splitTextToSize(p.name || '', 160)[0], cols[0], y); T(doc.splitTextToSize(matName(p.matId), 105)[0], cols[1], y);
-    const si = L.shapeInfo(p); T(si ? L.SHAPES[p.shape.type] + ' ' + L.fmtIn(si.len) + ' × ' + L.fmtIn(si.wid) : f2(L.parseIn(p.len)) + ' × ' + f2(L.parseIn(p.wid)), cols[3] - 10, y, { align: 'right' }); T(p.edge || 'Eased', cols[3], y); T(f2(L.pieceSqft(p)), cols[4], y, { align: 'right' });
+    const si = L.shapeInfo(p); T(si ? L.SHAPES[p.shape.type] + ' ' + L.fmtIn(si.len) + ' × ' + L.fmtIn(si.wid) : f2(L.parseIn(p.len)) + ' × ' + f2(L.parseIn(p.wid)) + (L.qty(p) > 1 ? '  ×' + L.qty(p) : ''), cols[3] - 10, y, { align: 'right' }); T(L.kindOf(p) === 'CTP' ? (p.edge || 'Eased') : L.KINDS[L.kindOf(p)], cols[3], y); T(f2(L.pieceTotal(p)), cols[4], y, { align: 'right' });
     doc.setDrawColor(214, 214, 214); doc.setLineWidth(.5); doc.line(X, y + 6, W - X, y + 6); y += 18;
   });
   font(9, 'bold'); T('Total area', X, y); T(f2(c.sqft) + ' sq ft', W - X, y, { align: 'right' }); y += 26;
