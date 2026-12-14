@@ -3,7 +3,7 @@
 // Solo guarda archivos de la carpeta Scaneo y solo toca sus propias copias,
 // así no interfiere con las otras apps del mismo sitio.
 const PREFIX = 'scaneo-';
-const VERSION = PREFIX + 'v2';
+const VERSION = PREFIX + 'v3';
 const BASE = new URL('./', self.location).href; // la carpeta Scaneo/
 const SHELL = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 
